@@ -24,7 +24,13 @@ Your game implements its multiplayer interface, game rules and state synchroniza
 
 ## Testing and feedback
 
-Local tests covered eight C clients over HTTPS, room capacity, private invites, session expiry and certificate checks. The sample compiled to ARM object files. A complete 3DS build, physical devices, a clean Windows installation and Internet play still need verification. The Windows installer is unsigned.
+**Original server:** Two-player multiplayer was tested successfully on physical Nintendo 3DS hardware.
+
+**Standalone RelayHub v1.0.0:** Eight C clients exchanged messages over HTTPS in a local Windows test. Local checks also covered room capacity, private invitations, session expiry and TLS certificate renewal. All 16 automated Android tests passed.
+
+**Still to verify:** The SDK demo compiled to ARM object files. A complete 3DS build and console tests of the standalone release are pending, including sessions with three to eight physical consoles. A clean Windows installation, physical Android devices and public Internet play also remain unverified.
+
+The Windows installer is unsigned.
 
 When reporting issues, include your platform, version, steps to reproduce and what you expected. Remove IP addresses, invite codes, tokens and credentials from screenshots or logs.
 
