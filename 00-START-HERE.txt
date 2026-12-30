@@ -1,0 +1,5 @@
+Upload the RelayHub ZIP to ChatGPT, then copy and paste this message into the same chat.
+
+Read the included documentation and walk me through installing RelayHub, configuring my router, setting up TLS, and integrating multiplayer into my 3DS game. Ask me for any information you need.
+
+If ChatGPT cannot open the ZIP, extract it and upload README.txt with the same message. Keep passwords, private keys and phone credentials out of the chat.

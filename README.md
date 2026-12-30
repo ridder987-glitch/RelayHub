@@ -1,0 +1,35 @@
+# RelayHub for Nintendo 3DS homebrew
+
+Host 2–8 player rooms on a Windows PC and connect your own 3DS homebrew game using a C client. Players only need the compatible game build. The host can manage rooms from Windows or an Android phone.
+
+**[Download the v1.0.0 test release](https://github.com/ridder987-glitch/RelayHub/releases/tag/v1.0.0)** · [Setup guide](Guide.md) · [C SDK](SDK/START-HERE.md) · [Protocol](SDK/AI-HANDOFF.md)
+
+Choose **RelayHub-1.0.0-Windows-3DS.zip** under Assets for the installer and APK. GitHub’s automatically generated source archives contain the repository files.
+
+## Get started
+
+1. **Server owners** — Extract the release ZIP and run RelayHubSetup.exe on Windows x64. Choose a host name or IPv4 address. For Internet play, forward TCP 41648 or the port you selected to the host PC.
+2. **Developers** — In Game Manager, export a kit for your game ID and protocol version. Build the [cursor sample](SDK/sample/main.c) with the exported configuration before integrating your game. The repository template uses a placeholder address.
+3. **Players** — Use the same game build, then host or join a room. Private rooms require an ID and a separate invitation code.
+
+For guided setup, upload the release ZIP to ChatGPT and paste the message in [00-START-HERE.txt](00-START-HERE.txt). Keep credentials, keys and personal configuration private.
+
+## What RelayHub handles
+
+- Public discovery, private invites and a 2–8 player relay. [Legacy two-player direct handoff](SDK/Direct-v1.md) uses a separate protocol.
+- Automatic TLS certificate renewal, a Windows dashboard and optional Android administration.
+- Player moderation, live traffic, latency and connection history.
+
+Your game implements its multiplayer interface, game rules and state synchronization. Unmodified commercial games cannot connect automatically.
+
+## Testing and feedback
+
+Local tests covered eight C clients over HTTPS, room capacity, private invites, session expiry and certificate checks. The sample compiled to ARM object files. A complete 3DS build, physical devices, a clean Windows installation and Internet play still need verification. The Windows installer is unsigned.
+
+When reporting issues, include your platform, version, steps to reproduce and what you expected. Remove IP addresses, invite codes, tokens and credentials from screenshots or logs.
+
+## Source and build
+
+The Windows server is at the repository root. [Installer](Installer), [Android](Android) and [SDK](SDK) contain the setup program, companion app and client library. See [BUILD.md](BUILD.md) for build commands and dependencies.
+
+**AI disclosure** — ChatGPT and Codex were used extensively to develop the server, Android app, SDK, tests and documentation. This is a test release. Please review the source and verify behavior before hosting on the public Internet.

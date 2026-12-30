@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_panel" android:orientation="vertical"
+    android:paddingHorizontal="8dp" android:paddingVertical="7dp" android:gravity="center">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="23dp"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView style="@style/WidgetMark" />
+        <TextView android:id="@+id/widget_state" style="@style/WidgetState" android:text="No data" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:orientation="horizontal" android:gravity="center" android:layout_marginVertical="3dp"
+        android:background="@drawable/widget_inset">
+        <LinearLayout style="@style/WidgetCell">
+            <TextView android:id="@+id/widget_players" style="@style/WidgetMetric" android:text="—" android:textColor="#80B8FF" />
+            <TextView style="@style/WidgetMetricLabel" android:text="Playing" />
+        </LinearLayout>
+        <TextView android:layout_width="1dp" android:layout_height="24dp" android:background="#385069" />
+        <LinearLayout style="@style/WidgetCell">
+            <TextView android:id="@+id/widget_rooms" style="@style/WidgetMetric" android:text="—" />
+            <TextView style="@style/WidgetMetricLabel" android:text="Rooms" />
+        </LinearLayout>
+    </LinearLayout>
+    <TextView android:id="@+id/widget_time" style="@style/WidgetText" android:text="Open app"
+        android:layout_height="16dp" android:fontFamily="sans-serif" />
+</LinearLayout>

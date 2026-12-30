@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_panel" android:orientation="vertical"
+    android:paddingHorizontal="14dp" android:paddingVertical="8dp" android:gravity="center">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="24dp"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView style="@style/WidgetMark" />
+        <TextView style="@style/WidgetState" android:text="RelayHub" android:gravity="start|center_vertical"
+            android:layout_marginStart="7dp" android:layout_weight="1.4" android:autoSizeMaxTextSize="15sp" />
+        <TextView android:id="@+id/widget_state" style="@style/WidgetState" android:text="Online"
+            android:textColor="@color/mint" android:gravity="end|center_vertical" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:orientation="horizontal" android:gravity="center" android:layout_marginVertical="3dp"
+        android:background="@drawable/widget_inset">
+        <LinearLayout style="@style/WidgetCell">
+            <TextView android:id="@+id/widget_players" style="@style/WidgetMetric" android:text="6" android:textColor="#80B8FF" />
+            <TextView style="@style/WidgetMetricLabel" android:text="Relay players" />
+        </LinearLayout>
+        <TextView android:layout_width="1dp" android:layout_height="24dp" android:background="#385069" />
+        <LinearLayout style="@style/WidgetCell">
+            <TextView android:id="@+id/widget_rooms" style="@style/WidgetMetric" android:text="4" />
+            <TextView style="@style/WidgetMetricLabel" android:text="Rooms" />
+        </LinearLayout>
+    </LinearLayout>
+    <TextView android:id="@+id/widget_time" style="@style/WidgetText" android:text="Checked  ·  Dec 29, 13:46"
+        android:layout_height="16dp" android:fontFamily="sans-serif" />
+</LinearLayout>

@@ -1,0 +1,38 @@
+Upload the RelayHub ZIP to ChatGPT, then copy and paste this message into the same chat.
+
+Read the included documentation and walk me through installing RelayHub, configuring my router, setting up TLS, and integrating multiplayer into my 3DS game. Ask me for any information you need.
+
+If ChatGPT cannot open the ZIP, extract it and upload README.txt with the same message. Keep passwords, private keys and phone credentials out of the chat.
+
+RelayHub 1.0.0  |  Bring your own ChatGPT
+
+Prepare the files
+
+1. Open Game Manager / Pair phone and export the 3DS integration ZIP.
+2. Give ChatGPT the exported kit and access to a development copy of the game you can share. For an upload-only chat, include the Makefile, main loop, multiplayer menu, networking code and state definitions. If a ZIP is unreadable, extract and attach the relevant text files.
+3. Review what you share. The export includes server addresses and public trust data. Use the generic template if you prefer to keep addresses private. Apply the exported settings and public CA locally before testing.
+4. Exclude private server keys, phone credentials, signing keys, tokens, player logs, personal files and Windows data folders. ChatGPT does not need access to the live server.
+5. Replace bracketed details below. Copy the prompt into your own chat.
+
+------------------------ COPY FROM HERE ------------------------
+
+I want to add RelayHub multiplayer to my editable 3DS homebrew game.
+
+Game name and project location = [name and project]
+Game ID and protocol version = [same values as the configured export]
+Maximum players including host = [2 through 8]
+Game mode and rules = [what the players do together]
+Existing online or local features to keep = [details]
+Build environment = [tools, build command, expected output]
+
+Read START-HERE.md and AI-HANDOFF.md in the attached SDK. Inspect my game and identify the build system, main loop, current networking and gameplay state. Work on a separate copy or branch. Preserve the original and existing modes. If you cannot edit directly, give me a patch and exact build steps.
+
+Use the configured RelayHub v2 SDK. Keep the HTTPS checks, public CA, key pin, game ID and version. If given only the template, leave address placeholders and tell me exactly where to apply the configured export. Keep secrets out of the game. Do not change my server, router, admin settings or signing keys.
+
+Implement Host, Browse, Join, private invites, occupancy and Leave. Keep network calls off the rendering thread. Handle errors, disconnects, sleep and slot reuse. Define a compact packet format for this specific game. Validate inputs on the host, synchronize state, support late joins where appropriate and preserve existing local play.
+
+Build what you can and run available tests. Check compatible and incompatible versions, two players, a full room, private codes, guest departure, host exit and reconnect. Tell me what changed, what passed, what was not tested and how to test on physical consoles. Do not claim success for anything you could not run.
+
+------------------------- END PROMPT ---------------------------
+
+A compatible coding workspace can edit and compile a project when it has access to the files and tools. An upload-only chat may instead return proposed changes. Review and test those changes before releasing them.

@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict')
+const base='http://127.0.0.1:'+Number(process.argv[2] || 41938)+'/v1/rooms'
+const wait=ms=>new Promise(r=>setTimeout(r,ms))
+const post=(path,token)=>fetch(base+path,{method:'POST',headers:{Authorization:'Bearer '+token}})
+;(async()=>{
+ const game='ttl-'+Date.now()
+ const host=await fetch(base,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({game,port:38451,name:'Lease test',protocol:'udp'})})
+ assert.equal(host.status,201)
+ const {id,token}=await host.json()
+ const visible=async()=> (await (await fetch(base+'?game='+game)).json()).rooms.length
+ assert.equal((await post('/'+id+'/join')).status,200)
+ assert.equal(await visible(),0)
+ await wait(21200)
+ assert.equal(await visible(),1)
+ console.log('PASS unclaimed reservation expires, room reopens')
+ await wait(101000)
+ assert.equal(await visible(),0)
+ assert.equal((await post('/'+id+'/heartbeat',token)).status,404)
+ console.log('PASS stale host removed, heartbeat cannot revive it')
+})()
