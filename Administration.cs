@@ -11,6 +11,7 @@ internal sealed class Administration : IDisposable
 {
     readonly bool ephemeral;
     internal readonly string? DirectoryName;
+    internal readonly GamePolicyStore Games;
     internal readonly Security Policy;
     internal readonly PhoneAccess Phones;
     internal readonly RelayHealth Health;
@@ -20,6 +21,7 @@ internal sealed class Administration : IDisposable
     {
         ephemeral=!external && directory==null;
         DirectoryName=ephemeral ? Directory.CreateTempSubdirectory("3ds-local-").FullName : directory;
+        Games=new GamePolicyStore(DirectoryName);
         Policy=new Security(DirectoryName);
         Phones=new PhoneAccess(DirectoryName);
         Health=new RelayHealth(DirectoryName);
@@ -30,11 +32,12 @@ internal sealed class Administration : IDisposable
     internal Snapshot Stopped(){
         var today=DateOnly.FromDateTime(DateTime.Now);
         if(observed!=today){observed=today;previous=null;}
-        return new Snapshot([],0,0,0,[]){Admin=Read([],null),Health=Health.Read(false)};
+        return new Snapshot([],0,0,0,[]){GamePolicies=Games.List(),Admin=Read([],null),Health=Health.Read(false)};
     }
     internal void Execute(string command, RoomServer? server)
     {
         string[] fields=command.Split(' ');
+        if(fields[0]=="game"){Games.Execute(fields);return;}
         if(fields.Length==2 && fields[0]=="player" && Guid.TryParseExact(fields[1],"N",out _)){
             if(server==null || !server.KickPlayer(fields[1]))throw new InvalidOperationException("Player has already left.");
             return;

@@ -124,7 +124,7 @@ internal static class BootHost
                             if(server==null && controls.Phones.Enabled)await Start(true);
                             if(server?.Hosting==false&&!controls.Phones.Enabled)await Stop();
                         }
-                        else if (cmd?.StartsWith("kick ") == true && Guid.TryParseExact(cmd[5..],"N",out _))
+                        else if (cmd?.StartsWith("kick ") == true && (Guid.TryParseExact(cmd[5..],"N",out _) || System.Text.RegularExpressions.Regex.IsMatch(cmd[5..],@"\A[a-f0-9]{12}\z")))
                             server?.Kick(cmd[5..]);
                         else if (cmd != "status") controls.Execute(cmd??"",server);
                     } catch (Exception ex) { error = ex.Message; }
@@ -161,6 +161,8 @@ internal static class BootHost
         try {
             if (!(await Send("status",stop.Token,channel)).Live) return 1;
             if (await Run(stop.Token,channel) != 0) return 2;
+            var policy=new GamePolicy("boot_test",17,6,4,10,true,false,true);
+            if((await Send(policy.Command(),stop.Token,channel)).Stats.GamePolicies.Single()!=policy)return 11;
             var sessions=Enumerable.Range(0,4).Select(_=>SelfTest.RunAsync(41714,stop.Token)).ToArray();
             await Task.WhenAll(sessions);
             var status = await Send("status",stop.Token,channel);
@@ -169,7 +171,10 @@ internal static class BootHost
             Console.WriteLine("PASS four concurrent relay pairs, peak eight, independent of dashboard polling");
             if ((await Send("stop",stop.Token,channel)).Live) return 4;
             if ((await Send("ban 192.0.2.31 60",stop.Token,channel)).Stats.Admin?.Bans.Length!=1)return 6;
+            if ((await Send("status",stop.Token,channel)).Stats.GamePolicies.Single()!=policy)return 12;
             if (!(await Send("start",stop.Token,channel)).Live) return 5;
+            if((await Send(GamePolicy.Delete(policy.Game,policy.Version),stop.Token,channel)).Stats.GamePolicies.Length!=0)return 13;
+            Console.WriteLine("PASS game controls across boot host shutdown and resume");
             if ((await Send("status",stop.Token,channel)).Stats.Admin?.Bans.Length!=1)return 7;
             if ((await Send("status",stop.Token,channel)).Stats.Admin?.History.Monthly[0].Peak!=8)return 10;
             if ((await Send("unban 192.0.2.31",stop.Token,channel)).Stats.Admin?.Bans.Length!=0)return 8;

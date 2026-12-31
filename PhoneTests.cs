@@ -224,6 +224,14 @@ internal static class PhoneTests
         if(!new PhoneAccess(directory).CanMonitor(PhoneAccess.Key(first)))throw new Exception("Monitoring consent did not persist.");
         await Call(reader,"admin/status",401);
         await Call(reader,"admin/command",401,new{command="start"});
+        var rule=new GamePolicy("check",2,4,3,9,false,true,false);
+        await Call(reader,"admin/command",401,new{command=rule.Command()});
+        await Call(one,"admin/command",400,new{command="game set check 2 9 0 0 1 1 1"});
+        var configured=(await Cmd(rule.Command())).GetProperty("stats").GetProperty("gamePolicies");
+        if(configured.GetArrayLength()!=1||configured[0].GetProperty("allowJoins").GetBoolean()||
+           configured[0].GetProperty("maxPlayers").GetInt32()!=9||new GamePolicyStore(directory).Get("check",2)!=rule)return 51;
+        if((await Cmd(GamePolicy.Delete("check",2))).GetProperty("stats").GetProperty("gamePolicies").GetArrayLength()!=0)return 52;
+        Console.WriteLine("PASS authenticated phone game controls, validation and persistence while paused");
         using var feed=await Feed.Open(reader);
         await feed.Expect("status",live:false);
         var state=await Cmd("start");

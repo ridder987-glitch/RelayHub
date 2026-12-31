@@ -2,9 +2,18 @@
 
 Host 2–8 player rooms on a Windows PC and connect your own 3DS homebrew game using a C client. Players only need the compatible game build. The host can manage rooms from Windows or an Android phone.
 
-**[Download the v1.0.0 test release](https://github.com/ridder987-glitch/RelayHub/releases/tag/v1.0.0)** · [Setup guide](Guide.md) · [C SDK](SDK/START-HERE.md) · [Protocol](SDK/AI-HANDOFF.md)
+**[Download the v1.1.0 test release](https://github.com/ridder987-glitch/RelayHub/releases/tag/v1.1.0)** · [Setup guide](Guide.md) · [C SDK](SDK/START-HERE.md) · [Protocol](SDK/AI-HANDOFF.md)
 
-Choose **RelayHub-1.0.0-Windows-3DS.zip** under Assets for the installer and APK. GitHub’s automatically generated source archives contain the repository files.
+Choose **RelayHub-1.1.0-Windows-3DS.zip** under Assets for the installer and APK. GitHub’s automatically generated source archives contain the repository files.
+
+## v1.1.0 patch notes · Per-game controls
+
+Windows and Android administrators can now save rules for each game ID and protocol version. Set players per room (2–8), concurrent rooms and total players. Independently allow new rooms, private room creation and guest joins.
+
+For example, a four-player game with three rooms and a total limit of ten can have two full rooms and two players in the third. Lowering limits leaves existing matches intact. Legacy two-player games still need game-side changes to support larger groups.
+
+**Upgrading from 1.0.0** — Wait for rooms to empty, exit RelayHub from the tray and choose **Repair / update** in the new installer under the same Windows account. Install the new APK over the previous public app. Existing games retain their defaults until you save a rule. [Read the operating guide](Guide.md#run-and-moderate-the-server).
+
 
 ## Get started
 

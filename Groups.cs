@@ -25,7 +25,7 @@ internal sealed partial class RoomServer {
     readonly Dictionary<string,Party> groups=[];
     IEnumerable<RoomView> GroupRows()=>groups.Values.Select(p=>new RoomView(p.Id,p.Info.Game,p.Info.Name,
         (p.Info.Private?"Private":"Public")+" / v2",p.Members.Count>1?"Relaying":"Waiting",
-        p.Members.Count,(int)((Now-p.Born)/1000),p.Bytes){Capacity=p.Info.Capacity});
+        p.Members.Count,(int)((Now-p.Born)/1000),p.Bytes){Capacity=p.Info.Capacity,Version=p.Info.Version});
     void GroupPlayers(List<PlayerView> players){
         foreach(var p in groups.Values)foreach(var m in p.Members.Values)
             players.Add(m.Player.View(p.Info.Name,m.Role,p.Members.Count>1?"Relaying":"Waiting"));
@@ -71,9 +71,10 @@ internal sealed partial class RoomServer {
             if(!Tag(game)||!int.TryParse(r.Query["version"],out int ver)||ver<1){await Error(c,400,"game");return;}
             object page;
             lock(gate){
-                ExpireGroups();
-                page=new{rooms=groups.Values.Where(p=>!p.Info.Private&&p.Info.Game==game&&p.Info.Version==ver&&p.Members.Count<p.Info.Capacity)
-                    .Take(30).Select(p=>new{id=p.Id,name=p.Info.Name,players=p.Members.Count,capacity=p.Info.Capacity}).ToArray()};
+                Sweep();
+                int limit=Admit(game,ver,false)?admin.Games.Get(game,ver)?.Capacity??8:0;
+                page=new{rooms=groups.Values.Where(p=>p.Members.Count<limit&&!p.Info.Private&&p.Info.Game==game&&p.Info.Version==ver&&p.Members.Count<p.Info.Capacity)
+                    .Take(30).Select(p=>new{id=p.Id,name=p.Info.Name,players=p.Members.Count,capacity=Math.Min(limit,p.Info.Capacity)}).ToArray()};
             }
             await Reply(c,200,page);return;
         }
@@ -114,14 +115,16 @@ internal sealed partial class RoomServer {
         if(stopping||Policy.IsBanned(ip))return (403,new{error="blocked"});
         Party? p;
         if(data!=null){
-            ExpireGroups();
+            Sweep();
             if(op=="create"){
+                if(!Admit(data.Game,data.Version,true,data.Private,data.Capacity))return (409,new{error="game_policy"});
                 if(groups.Count>=256||groups.Values.Count(g=>g.Members[0].Player.Ip==ip)>=4)return (429,new{error="quota"});
                 p=new Party(data);groups.Add(p.Id,p);history.RoomCreated();
             }else{
                 if(!groups.TryGetValue(id,out p)||p.Info.Game!=data.Game||p.Info.Version!=data.Version||
                    p.Info.Private&&p.Code!=data.Code)return (404,new{error="unavailable"});
                 if(p.Members.Count>=p.Info.Capacity)return (409,new{error="full"});
+                if(!Admit(data.Game,data.Version,false,occupants:p.Members.Count))return (409,new{error="game_policy"});
                 joins++;history.Joined();if(!p.Counted){history.Relay();p.Counted=true;}
             }
             int slot=Enumerable.Range(0,p.Info.Capacity).First(s=>!p.Members.ContainsKey(s));

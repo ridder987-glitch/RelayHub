@@ -49,7 +49,7 @@ public final class MainActivity extends AdminViews {
     private AlertDialog popup, passwordDialog;
     private TextView speed;
     private View graph;
-    private TextView diagnosticsButton;
+    private TextView diagnosticsButton,gamesButton;
     private DiagnosticsViews diagnostics;
 
     @Override protected void onCreate(Bundle saved) {
@@ -227,7 +227,7 @@ public final class MainActivity extends AdminViews {
                 shell = panes = content = nav = noticeBar = summary = null;
                 rail = null;
                 speed = null;
-                diagnosticsButton = null;
+                diagnosticsButton = gamesButton = null;
                 graph = null;
                 live = time = count = latency = peak = quality = network = toggle = details = null;
                 status = address = notice = retry = null;
@@ -546,6 +546,7 @@ public final class MainActivity extends AdminViews {
         throughput.addView(graph,dp(88),dp(30));
         network = add(card,note(""),8);
         diagnosticsButton = add(card,action("Diagnostics",BLUE,this::openDiagnostics),12);
+        gamesButton = add(card,action("Manage games",BLUE,this::manageGames),8);
         details = add(card,action("Server details",BLUE,this::serverDetails),8);
         add(card,action("Alerts & widget",BLUE,this::monitorSettings),8);
     }
@@ -618,6 +619,8 @@ public final class MainActivity extends AdminViews {
         if(summaryPanel!=null && running){toggle.setBackground(surface(0xffab2635,12,0));toggle.setTextColor(WHITE);}
         enable(toggle,ok);
         enable(details,ready);
+        gamesButton.setVisibility(stats.optJSONArray("gamePolicies")==null?View.GONE:View.VISIBLE);
+        enable(gamesButton,ok);
         JSONObject health = stats.optJSONObject("health");
         if(summaryPanel!=null)summaryPanel.update(health,ready?players.length():-1,ok&&running?ping:-1);
         int score = health == null ? -1 : health.optInt("score",-1);
@@ -772,7 +775,7 @@ public final class MainActivity extends AdminViews {
         }
         if (tab == ROOMS) {
             state = data.optString("status");
-            add(card,note(data.optString("game")+"   ·   "+data.optString("mode")),5);
+            add(card,note(data.optString("game")+"   ·   v"+data.optInt("version",1)+"   ·   "+data.optString("mode")),5);
             add(card,label(state+"   ·   "+data.optInt("players")+" / "+data.optInt("capacity",2),15,
                 "Relaying".equals(state) ? MINT : BLUE,true),8);
         } else {
@@ -993,6 +996,133 @@ public final class MainActivity extends AdminViews {
         add(box,note(key),14);
         add(box,label(value,16,WHITE,true),3);
     }
+
+    // A stored entry overrides the defaults for exactly one game/version pair.
+    private static final class GameRule {
+        final String game;
+        final int version,capacity,rooms,players;
+        final boolean hosting,privacy,joins;
+        GameRule(String game,int version,int capacity,int rooms,int players,boolean hosting,boolean privacy,boolean joins){
+            this.game=game;this.version=version;this.capacity=capacity;this.rooms=rooms;this.players=players;
+            this.hosting=hosting;this.privacy=privacy;this.joins=joins;
+        }
+        GameRule(JSONObject item){
+            this(item.optString("game"),item.optInt("version",1),item.optInt("capacity",8),
+                item.optInt("maxRooms",0),item.optInt("maxPlayers",0),item.optBoolean("hosting",true),
+                item.optBoolean("allowPrivate",true),item.optBoolean("allowJoins",true));
+        }
+        String key(){return game+" "+version;}
+        String title(){return game+"   ·   v"+version;}
+        String command(){
+            return "game set "+key()+" "+capacity+" "+rooms+" "+players+
+                (hosting?" 1":" 0")+(privacy?" 1":" 0")+(joins?" 1":" 0");
+        }
+        static String limit(int n){return n==0?"unlimited":String.valueOf(n);}
+        String summary(){
+            return capacity+" per room   ·   Rooms "+limit(rooms)+"   ·   Total players "+limit(players)+
+                "\nHosting "+(hosting?"on":"off")+"   ·   Private "+(privacy?"on":"off")+"   ·   Joins "+(joins?"on":"off");
+        }
+    }
+    private java.util.Map<String,GameRule> rules(){
+        java.util.Map<String,GameRule> result=new java.util.TreeMap<>();
+        JSONArray list=array(stats,"gamePolicies");
+        for(int i=0;i<list.length();i++){
+            JSONObject entry=list.optJSONObject(i);
+            if(entry==null)continue;
+            GameRule r=new GameRule(entry);
+            if(r.game.matches("[a-z0-9_-]{1,32}")&&r.version>0&&r.version<=65535)result.put(r.key(),r);
+        }
+        return result;
+    }
+    private void manageGames(){
+        LinearLayout box=dialog("Games");
+        if(!session.current()||stats==null||stats.optJSONArray("gamePolicies")==null){
+            add(box,note("Connect to an updated server to manage games."),12);
+            show(box,"Done");return;
+        }
+        java.util.Map<String,GameRule> stored=rules(),display=new java.util.TreeMap<>(stored);
+        java.util.Map<String,Integer> counts=new java.util.HashMap<>();
+        for(int i=0;i<rooms.length();i++){
+            JSONObject room=rooms.optJSONObject(i);
+            if(room==null)continue;
+            String name=room.optString("game");int version=room.optInt("version",1);
+            if(!name.matches("[a-z0-9_-]{1,32}")||version<1||version>65535)continue;
+            GameRule r=new GameRule(name,version,8,0,0,true,true,true);
+            display.putIfAbsent(r.key(),r);
+            counts.put(r.key(),counts.getOrDefault(r.key(),0)+1);
+        }
+        add(box,action("Add game",MINT,()->editGame(new GameRule("",1,8,0,0,true,true,true),false)),12);
+        add(box,note("Each game version has separate limits. Live games without saved settings use the server defaults."),10);
+        for(GameRule r:display.values()){
+            LinearLayout card=add(box,column(),12);
+            card.setBackground(surface(BG,12,EDGE));pad(card,10,10);
+            boolean saved=stored.containsKey(r.key());
+            add(card,label(r.title(),17,WHITE,true),0);
+            add(card,note((saved?"Saved":"Default")+"   ·   Active rooms "+counts.getOrDefault(r.key(),0)),4);
+            add(card,note(r.summary()),6);
+            add(card,action(saved?"Edit settings":"Set limits",BLUE,()->editGame(r,saved)),8);
+        }
+        show(box,"Done");
+    }
+    private EditText gameNumber(LinearLayout box,String name,int value){
+        add(box,label(name,14,WHITE,true),10);
+        EditText field=add(box,input(name,false,8),4);
+        field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        field.setText(String.valueOf(value));return field;
+    }
+    private int gameValue(EditText field,int min,int max){
+        String text=field.getText().toString().trim();
+        int n=text.matches("[0-9]{1,8}")?Integer.parseInt(text):-1;
+        if(n<min||n>max){field.requestFocus();field.setError("Enter "+min+" to "+max+".");return -1;}
+        return n;
+    }
+    private void editGame(GameRule source,boolean saved){
+        LinearLayout box=dialog(saved?"Edit game":"Add game");
+        java.util.Map<String,GameRule> snapshot=rules();
+        if(saved&&!sameRule(source,snapshot.get(source.key()))){toast("Settings changed. Reopen Games.");manageGames();return;}
+        if(saved)add(box,note("Changing the ID or version saves a copy and keeps the original."),8);
+        add(box,label("Game ID",14,WHITE,true),12);
+        EditText name=add(box,input("Lowercase ID",false,64),5);name.setText(source.game);
+        EditText version=gameNumber(box,"Version",source.version);
+        EditText capacity=gameNumber(box,"Players per room (2–8)",source.capacity);
+        add(box,note("Use 0 for unlimited rooms or total players. Legacy rooms hold two players."),10);
+        EditText maxRooms=gameNumber(box,"Maximum rooms",source.rooms);
+        EditText maxPlayers=gameNumber(box,"Maximum total players",source.players);
+        CheckBox hosting=check(box,"Allow new hosts",source.hosting);
+        CheckBox privacy=check(box,"Allow private rooms",source.privacy);
+        CheckBox joins=check(box,"Allow new guest connections",source.joins);
+        add(box,action("Review changes",MINT,()->{
+            String slug=name.getText().toString().trim();
+            if(!slug.matches("[a-z0-9_-]{1,32}")){
+                name.requestFocus();name.setError("Use 1–32 lowercase letters, digits, underscores or dashes.");return;
+            }
+            int v=gameValue(version,1,65535);if(v<0)return;
+            int cap=gameValue(capacity,2,8);if(cap<0)return;
+            int limit=gameValue(maxRooms,0,65535);if(limit<0)return;
+            int total=gameValue(maxPlayers,0,65535);if(total<0)return;
+            GameRule r=new GameRule(slug,v,cap,limit,total,hosting.isChecked(),privacy.isChecked(),joins.isChecked());
+            GameRule existing=snapshot.get(r.key());
+            boolean overwrite=existing!=null&&(!saved||!source.key().equals(r.key()));
+            confirm((overwrite?"Replace ":"Save ")+r.title()+"?",r.summary()+
+                (overwrite?"\n\nThis replaces the saved settings for that game version.":""),
+                overwrite?"Replace settings":"Save settings",overwrite?PINK:MINT,()->commitGame(r,existing,false));
+        }),14);
+        if(saved)add(box,action("Delete settings",PINK,()->confirm("Delete "+source.title()+"?",
+            "This game version will return to the server defaults.","Delete settings",PINK,
+            ()->commitGame(source,source,true))),8);
+        add(box,action("Back to games",BLUE,this::manageGames),8);
+        show(box);
+    }
+    private static boolean sameRule(GameRule a,GameRule b){
+        return a==null?b==null:b!=null&&a.command().equals(b.command());
+    }
+    private void commitGame(GameRule rule,GameRule original,boolean delete){
+        if(!session.current()||stats==null||stats.optJSONArray("gamePolicies")==null||!sameRule(original,rules().get(rule.key()))){
+            toast("Server data changed. Reopen Games and review the settings.");session.poll();return;
+        }
+        session.command(delete?"game delete "+rule.key():rule.command(),delete?"Game settings deleted.":"Game settings saved.");
+    }
+
 
     private void serverDetails() {
         JSONObject s = session.state;

@@ -11,7 +11,7 @@ internal sealed partial class RoomServer
         }
         await using var server=new RoomServer(41739);
         server.SetHosting(true);
-        const string tag="azaroth-v1",ip="192.0.2.10";
+        const string tag="example-v1",ip="192.0.2.10";
         Creation Info(int port)=>new(tag,new string('z',24),port,"udp");
         Room Listed(string address,int port){
             var room=new Room(Info(port),address,null);

@@ -6,6 +6,7 @@ using System.Text.Json;
 internal static class AdministrationCheck
 {
     internal static async Task Run(){
+        await GamePolicyCheck.Run();
         const int port=41718;
         using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var ct=deadline.Token;
@@ -44,7 +45,9 @@ internal static class AdministrationCheck
             var ready=await socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]),ct);
             Assert(ready.MessageType==WebSocketMessageType.Text,"ready");
         }
+        admin.Execute(new GamePolicy("demo",1,MaxPlayers:1,AllowJoins:false).Command(),server);
         await Task.WhenAll(Attach(a,created.GetProperty("token").GetString()!),Attach(b,valid));
+        admin.Execute(GamePolicy.Delete("demo",1),server);
         await a.SendAsync(new ArraySegment<byte>(new byte[]{1,2,3}),WebSocketMessageType.Binary,true,ct);
         var payload=await b.ReceiveAsync(new ArraySegment<byte>(new byte[64]),ct);
         Assert(payload.Count==3,"payload");

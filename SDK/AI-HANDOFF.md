@@ -28,7 +28,7 @@ Create and join return id (12 lowercase hex), token (64 hex), slot, capacity and
 Acceptance checks should include two and eight players, a full room, wrong game/version/code, TLS failures, stalled host, guest reconnects, malformed packets, identical slot reuse, dropped bursts and a full match with 3DS sleep/resume.
 # Optional ChatGPT integration prompt
 
-RelayHub 1.0.0  |  Bring your own ChatGPT
+RelayHub 1.1.0  |  Bring your own ChatGPT
 
 Prepare the files
 

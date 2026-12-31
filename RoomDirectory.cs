@@ -36,11 +36,12 @@ internal sealed partial class RoomServer
         lock(gate){
             Sweep();
             long now=Now;
+            bool allowJoin=Admit(game,1,false);
             foreach(var r in rooms.Values){
                 if(r.Code!=null||r.Info.Game!=game)continue;
                 if(r.Paired){
                     if(occupancy)rows.Add(Row(r,2));
-                }else if(r.Expires>now&&r.Guest==null&&!r.Visiting)rows.Add(Row(r,1));
+                }else if(allowJoin&&r.Expires>now&&r.Guest==null&&!r.Visiting)rows.Add(Row(r,1));
             }
             if(occupancy)foreach(var p in presences.Values)
                 if(p.Expires>now&&p.Row.Game==game)rows.Add(p.Row);

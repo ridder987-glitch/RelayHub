@@ -120,6 +120,17 @@ For two-player Direct IP handoff, read Direct-v1.md. V1 uses a separate API and 
 - Statistics, Uptime and Health show latency, activity, traffic, connection history and resource use. Direct matches that leave the server have no live relay ping.
 - Stopping hosting ends matches and pauses game traffic. With phone access enabled the running process can still accept remote start. Exiting from the tray or shutting down Windows requires local recovery.
 
+### Per-game controls
+
+Open Game Manager in Windows or Manage games in the paired Android app. Select an entry or enter the exact game ID and numeric protocol version. Save to apply changes on the server. Use version 1 for legacy two-player rooms. The same ID and version share one set of limits across both protocols.
+
+- Players per room (2–8) sets the largest room clients may request. Match the capacity in your game to this limit. A larger request is rejected. A higher value cannot expand a two-player game.
+- Concurrent rooms limits how many rooms can exist at once. Total players limits combined occupancy, including hosts and reserved seats. Zero removes that individual limit. Server safety limits still apply.
+- Hosting controls new room creation. Private rooms controls new private room creation. Guest joins controls new guests in existing rooms. Turn off both hosting and guest joins to freeze new admissions for a game.
+- Current players can finish when you lower limits. Close a room separately to end its match. Removing a rule restores defaults. Other IDs and versions continue with their own rules.
+- A game ID identifies the room list. It does not authenticate a client. Direct connections outside the server remain under game control.
+
+
 ## TLS, updates and removal
 ### Automatic certificates
 Setup creates a private certificate authority for this Windows user and a one-year server certificate. The listener checks at startup and every 12 hours. Within 30 days of expiry it renews the certificate using the same key. To test manually, select Renew TLS certificate now while hosting and reconnect a client. Routine renewal preserves the client pin.
@@ -139,7 +150,7 @@ The SDK uses the public CA and pinned server key. The phone pairs with that key.
 - TLS error or RH_IO. Verify clocks, URL, CA path, RomFS packaging and pin. Re-export from the correct host after address or identity changes. Never bypass certificate checks.
 - Phone denied. Check Save login, username and Approved phones. A reinstalled app may require Allow next phone.
 - Port unavailable. Exit duplicate instances or pick a free port. Change the router and client settings too.
-- HTTP 403 means access was denied or a session ended. Rejoin if appropriate. HTTP 404 means unavailable or mismatched room details. HTTP 409 means full. HTTP 429 means slow down and retry later. HTTP 503 means hosting is paused.
+- HTTP 403 means access was denied or a session ended. Rejoin if appropriate. HTTP 404 means unavailable or mismatched room details. HTTP 409 can indicate a full room or an admission limit. Check game rules and requested capacity. HTTP 429 means slow down and retry later. HTTP 503 means hosting is paused.
 - Missing relayhub.pem. Export a configured ZIP through Game Manager. The distribution template contains no host identity.
 
 ## Release checks and limitations

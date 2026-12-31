@@ -1,4 +1,4 @@
-# Building RelayHub 1.0.0
+# Building RelayHub 1.1.0
 
 Use Windows x64, PowerShell 7.2+, the .NET 9 SDK and a JDK with java and javac on PATH (tested with JDK 25). Run the following from the repository root. Network access is required to restore dependencies.
 
@@ -15,14 +15,14 @@ Run the local server smoke test from PowerShell.
 
     dotnet bin/Debug/net9.0-windows/RelayHub.dll --test --port 41943
 
-For Node.js integration tests, launch the following loopback listener and run the node commands from another terminal while it is active.
+Run these checks separately to cover moderation, admission settings and authenticated phone commands.
 
-    dotnet bin/Debug/net9.0-windows/RelayHub.dll --headless --port 41942 --seconds 240
+    dotnet bin/Debug/net9.0-windows/RelayHub.dll --admin-check
+    dotnet bin/Debug/net9.0-windows/RelayHub.dll --phone-check
 
-    node tests/groups.cjs 41942
-    node tests/direct.cjs 41942
-    node tests/rooms.cjs 41942
-    node tests/expiry.cjs 41942
+For Node.js integration tests run the following from the repository root. The script starts a fresh local server on each of four consecutive ports to isolate rate limits. The last test waits for real leases to expire.
+
+    pwsh -NoProfile -File tests/Run.ps1
 
 See [SDK build instructions](SDK/START-HERE.md) for CMake and devkitPro. Obtain a configured game export from Game Manager before building the console sample.
 

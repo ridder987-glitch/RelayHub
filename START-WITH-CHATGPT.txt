@@ -4,7 +4,7 @@ Read the included documentation and walk me through installing RelayHub, configu
 
 If ChatGPT cannot open the ZIP, extract it and upload README.txt with the same message. Keep passwords, private keys and phone credentials out of the chat.
 
-RelayHub 1.0.0  |  Bring your own ChatGPT
+RelayHub 1.1.0  |  Bring your own ChatGPT
 
 Prepare the files
 

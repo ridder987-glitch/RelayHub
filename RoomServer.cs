@@ -9,8 +9,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
-internal sealed record RoomView(string Id,string Game,string Name,string Mode,string Status,int Players,int Seconds,long Bytes){public int Capacity {get;init;}=2;}
+internal sealed record RoomView(string Id,string Game,string Name,string Mode,string Status,int Players,int Seconds,long Bytes){public int Capacity {get;init;}=2;public int Version {get;init;}=1;}
 internal sealed record Snapshot(RoomView[] Rooms,long Bytes,long Packets,int Joins,string[] Events){
+    public GamePolicy[] GamePolicies {get;init;}=[];
     public AdminView? Admin {get;init;}
     public HealthView? Health {get;init;}
 }
@@ -229,7 +230,7 @@ internal sealed partial class RoomServer : IAsyncDisposable
             r.Paired?2:1,(int)((Now-r.Born)/1000),Interlocked.Read(ref r.Bytes))).Concat(GroupRows()).ToArray(),
             Interlocked.Read(ref bytes),Interlocked.Read(ref packets),joins,events.Reverse().ToArray());
         }
-        return view with {Admin=admin.Read(players.ToArray(),history),Health=Health.Read(true)};
+        return view with {GamePolicies=admin.Games.List(),Admin=admin.Read(players.ToArray(),history),Health=Health.Read(true)};
     }
     private static Task Reply(HttpContext c,int status,object body){
         c.Response.StatusCode=status;
@@ -280,7 +281,7 @@ internal sealed partial class RoomServer : IAsyncDisposable
             Room? created=null;
             lock(gate){
                 Sweep();
-                if(!stopping && !Policy.IsBanned(ip) && CanHost(ip,data)){
+                if(!stopping && !Policy.IsBanned(ip) && CanHost(ip,data) && Admit(data.Game,1,true,data.Private)){
                     string? code=null;
                     if(data.Private)do{
                         code=RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZ23456789",8);
@@ -316,7 +317,7 @@ internal sealed partial class RoomServer : IAsyncDisposable
             else if(op=="join"){
                 if(id.Length==8)room=rooms.Values.FirstOrDefault(r=>r.Code==id.ToUpperInvariant());
                 else if(room?.Code!=null)room=null;
-                if(room==null||!room.Available){status=409;result=new {error="unavailable"};}
+                if(room==null||!room.Available||!Admit(room.Info.Game,1,false)){status=409;result=new {error="unavailable"};}
                 else {
                     room.Reserved=Now+20000;room.Guest=Secret();joins++;
                     room.Visitor=new PlayerLink(ip);history.Joined();
