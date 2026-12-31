@@ -41,8 +41,8 @@ internal sealed partial class Dashboard{
         var ver=Add(new NumericUpDown{AccessibleName="Version",Minimum=1,Maximum=65535},278,173,107,32);
         Title("Game settings",412,12);
         NumericUpDown Limit(string label,int y,int min=0,int max=65535){
-            TextAt(label,414,y+3,166,28);
-            return Add(new NumericUpDown{AccessibleName=label,Minimum=min,Maximum=max},575,y,83,30);
+            TextAt(label,414,y+3,142,28);
+            return Add(new NumericUpDown{AccessibleName=label,Minimum=min,Maximum=max},568,y,90,30);
         }
         CheckBox Toggle(string label,int y)=>Add(new CheckBox{Text=label,Checked=true},414,y,245,32);
         var capacity=Limit("Players per room",65,2,8);
@@ -163,6 +163,12 @@ internal sealed partial class Dashboard{
                 SaveGame();
                 if(Rule(sample)!=null||loaded!=new GamePolicy("sky_racers",3,4,3,9,true,false,true))throw new Exception("Game migration failed.");
 
+                foreach(var field in new[]{capacity,rooms,players}){
+                    var caption=dlg.Controls.OfType<Label>().Single(l=>l.Text==field.AccessibleName);
+                    if(caption.Right+8>field.Left||dlg.Controls.Cast<Control>().Any(other=>other!=field&&other.Bounds.IntersectsWith(field.Bounds)))
+                        throw new Exception("Overlapping Game Manager control: "+field.AccessibleName);
+                }
+                rooms.Value=players.Value=65535;
                 using var full=new Bitmap(dlg.Width,dlg.Height);
                 dlg.DrawToBitmap(full,new Rectangle(Point.Empty,dlg.Size));
                 full.Save(Path.Combine(AppContext.BaseDirectory,"manager.png"));
