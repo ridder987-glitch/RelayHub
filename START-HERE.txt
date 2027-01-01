@@ -4,7 +4,7 @@ Read the included documentation and walk me through installing RelayHub, configu
 
 If ChatGPT cannot open the ZIP, extract it and upload README.txt with the same message. Keep passwords, private keys and phone credentials out of the chat.
 
-RELAYHUB     /     1.1.0     /     WINDOWS + 3DS
+RELAYHUB     /     1.1.1     /     WINDOWS + 3DS
 Windows hosting and multiplayer integration for 3DS homebrew
 
 CONTENTS
@@ -34,7 +34,7 @@ One Windows PC hosts rooms. A developer adds the network client to a game they c
 Inside this ZIP
 - 00-START-HERE.txt gives you the first message to send with this ZIP.
 - RelayHubSetup.exe installs the Windows x64 server, a copy of the APK, the developer kit and a text guide.
-- Android/RelayHub.apk is the optional administration app for Android 8 or newer.
+- Android/RelayHub.apk is the optional administration app for Android 8 or newer. Install it over the prior public version. After signing in, open Server details to see the app version and, on v1.1.1 or newer servers, the server version.
 - Developer SDK contains a C client, cursor sample, protocol references and tests. This template has placeholder settings. Use Game Manager to generate a configured copy.
 - ChatGPT/START-WITH-CHATGPT.txt contains a reusable prompt and file checklist.
 - SHA256SUMS.txt lists file hashes. This Windows test release is unsigned. Only install a trusted copy.
@@ -42,7 +42,7 @@ Inside this ZIP
 ─────────────────────────────────────────────────────────────────
 02   INSTALL ON WINDOWS
 ─────────────────────────────────────────────────────────────────
-1. Choose Extract All on this ZIP. Sign in to the Windows account that will host the server and run RelayHubSetup.exe from the extracted folder. The installer includes its runtime.
+1. Choose Extract All on this ZIP. Sign in to the Windows account that will host the server and run RelayHubSetup.exe from the extracted folder. The installer and server include .NET 10 LTS. No separate .NET installation is required.
 2. Enter a bare hostname or IPv4 address. Leave out the https prefix, port, path and trailing slash. For Internet play use a DNS name pointing to your public IPv4 or choose Detect public IP. A stable hostname makes future IP changes easier. For LAN-only play enter the PC's local IPv4 from ipconfig.
 3. Use TCP 41648 unless you need another available port in the range 1024–65535. Port 41647 is reserved. Use the selected port everywhere below.
 4. Choose whether to start at Windows sign-in. The account must sign in after a reboot. The dashboard attempts to recover after a crash. The optional firewall rule applies to Private networks and requires administrator approval.

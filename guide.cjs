@@ -7,7 +7,7 @@ const rich=s=>esc(s).replace(/\[([^\]]+)\]\((https:\/\/[^)]+)\)/g,'<a href="$2">
 const contents=sections.map((s,i)=>n(i)+'   '+title(s))
 const intro=fs.readFileSync('00-START-HERE.txt','utf8').replace(/\r/g,'').trim()
 const [first,ask,fallback]=intro.split('\n\n')
-const plain=intro+'\n\n'+'RELAYHUB     /     1.1.0     /     WINDOWS + 3DS\n'+heading.split('\n')[1]+'\n\nCONTENTS\n'+contents.join('\n')+'\n\n'+sections.map((s,i)=>'─'.repeat(65)+'\n'+contents[i].toUpperCase()+'\n'+'─'.repeat(65)+'\n'+s.slice(title(s).length+1).replace(/^### /gm,'').replace(/\[([^\]]+)\]\((https:\/\/[^)]+)\)/g,'$1 ($2)')).join('')
+const plain=intro+'\n\n'+'RELAYHUB     /     1.1.1     /     WINDOWS + 3DS\n'+heading.split('\n')[1]+'\n\nCONTENTS\n'+contents.join('\n')+'\n\n'+sections.map((s,i)=>'─'.repeat(65)+'\n'+contents[i].toUpperCase()+'\n'+'─'.repeat(65)+'\n'+s.slice(title(s).length+1).replace(/^### /gm,'').replace(/\[([^\]]+)\]\((https:\/\/[^)]+)\)/g,'$1 ($2)')).join('')
 fs.writeFileSync('START-HERE.txt',plain.replace(/\n/g,'\r\n'))
 function render(s,i){
  let out='<section id="s'+n(i)+'"><h2><em>'+n(i)+'</em>'+title(s)+'</h2>', current=''
@@ -36,6 +36,6 @@ header .start{padding:0 0 22px;border-bottom:1px solid #345064;margin-bottom:23p
 @media print{.start strong,.start blockquote,.start p{color:black;background:white}}
 @media(max-width:850px){main{display:block}nav{position:static;max-height:none;margin:0 0 26px}section{padding:22px}h2{font-size:22px}header{padding:25px 5%}h1{font-size:39px}}
 @media print{body{background:white;font-size:11pt}main{display:block;width:100%}header,section{background:white;color:black;border:none;padding:0}header p,header small,h1 span{color:black}nav,.top{display:none}h2,h3{break-after:avoid}li,pre{break-inside:avoid}pre{color:black}a[href^="https"]::after{content:" (" attr(href) ")"}}
-</style><body id="top"><header><div class="start"><strong>${esc(first)}</strong><blockquote>${esc(ask)}</blockquote><p>${esc(fallback)}</p></div><small>OWNER &amp; DEVELOPER GUIDE &nbsp; / &nbsp; 1.1.0</small><h1>Relay<span>Hub</span></h1><p>${heading.split('\n')[1]}</p></header><main><nav aria-label="Contents"><b>CONTENTS</b>${sections.map((s,i)=>'<a href="#s'+n(i)+'"><em>'+n(i)+'</em>'+title(s)+'</a>').join('')}</nav><article>${sections.map(render).join('')}</article></main></body></html>`
+</style><body id="top"><header><div class="start"><strong>${esc(first)}</strong><blockquote>${esc(ask)}</blockquote><p>${esc(fallback)}</p></div><small>OWNER &amp; DEVELOPER GUIDE &nbsp; / &nbsp; 1.1.1</small><h1>Relay<span>Hub</span></h1><p>${heading.split('\n')[1]}</p></header><main><nav aria-label="Contents"><b>CONTENTS</b>${sections.map((s,i)=>'<a href="#s'+n(i)+'"><em>'+n(i)+'</em>'+title(s)+'</a>').join('')}</nav><article>${sections.map(render).join('')}</article></main></body></html>`
 fs.writeFileSync('README.html',html)
 

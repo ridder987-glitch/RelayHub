@@ -212,7 +212,10 @@ internal static class PhoneTests
         RejectUsername("invalid/name");
         RejectUsername(new string('a',33));
         CheckAccount("TestAdmin");
-        var settings=(await Call(one,"admin/status",200)).GetProperty("phoneSettings");
+        var statusInfo=await Call(one,"admin/status",200);
+        if(statusInfo.GetProperty("serverVersion").GetString()!=typeof(Program).Assembly.GetName().Version?.ToString(3))
+            throw new InvalidOperationException("Unexpected server version");
+        var settings=statusInfo.GetProperty("phoneSettings");
         if(settings.GetProperty("username").GetString()!="TestAdmin")throw new Exception("Phone status missing username.");
         Console.WriteLine("PASS configured username required, separate device name and case-insensitive login");
         await Monitor(pc,HttpMethod.Get,403);

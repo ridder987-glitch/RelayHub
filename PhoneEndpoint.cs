@@ -100,6 +100,7 @@ internal sealed partial class RoomServer
             var phoneSettings=new{username=settings.Username,allowNew=settings.AllowNew,devices=settings.Devices.Select(
                 d=>new{id=d.Id,name=d.Name,added=d.Added,own=d.Key==key})};
             await Reply(c,200,new{live=Hosting,uptime=Uptime,stats=Inspect(),network=NetworkStatus?.Invoke()??"",
+                serverVersion=typeof(Program).Assembly.GetName().Version?.ToString(3),
                 certificate=certificateText,bootEnabled=bootStatus.Value,phoneCount=admin.Phones.Count,phoneSettings});
         }catch(Exception ex) when(ex is JsonException or ArgumentException or InvalidOperationException or IOException
                                     or UnauthorizedAccessException or OperationCanceledException){

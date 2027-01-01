@@ -1142,6 +1142,13 @@ public final class MainActivity extends AdminViews {
             TextView edit = add(box,action("Phone settings",MINT,this::phoneSettings),18);
             enable(edit,session.current());
         }
+        if (!s.isNull("serverVersion")) info(box,"Server version",s.optString("serverVersion"));
+        try {
+            String version = getPackageManager().getPackageInfo(getPackageName(),0).versionName;
+            if (!TextUtils.isEmpty(version)) info(box,"App version",version);
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+            // Keep the other details available if package metadata cannot be read.
+        }
         add(box,note("Manage Windows startup on the server PC."),16);
         show(box,"Done");
     }

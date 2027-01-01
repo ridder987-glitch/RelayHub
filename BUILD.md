@@ -1,6 +1,6 @@
-# Building RelayHub 1.1.0
+# Building RelayHub 1.1.1
 
-Use Windows x64, PowerShell 7.2+, the .NET 9 SDK and a JDK with java and javac on PATH (tested with JDK 25). Run the following from the repository root. Network access is required to restore dependencies.
+Use Windows x64, PowerShell 7.2+, the .NET 10 SDK and a JDK with java and javac on PATH (tested with JDK 25). Run the following from the repository root. Network access is required to restore dependencies.
 
     dotnet build Multiplayer.csproj
     dotnet publish Multiplayer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o dist/server
@@ -13,12 +13,15 @@ The Android script downloads hash-checked tools and creates a local signing iden
 
 Run the local server smoke test from PowerShell.
 
-    dotnet bin/Debug/net9.0-windows/RelayHub.dll --test --port 41943
+    dotnet bin/Debug/net10.0-windows/RelayHub.dll --test --port 41943
 
-Run these checks separately to cover moderation, admission settings and authenticated phone commands.
+Copy the SDK into the debug output and run the hub check first to prepare an isolated test certificate. The next checks cover moderation, admission settings and authenticated phone commands.
 
-    dotnet bin/Debug/net9.0-windows/RelayHub.dll --admin-check
-    dotnet bin/Debug/net9.0-windows/RelayHub.dll --phone-check
+    Copy-Item SDK bin/Debug/net10.0-windows -Recurse -Force
+    dotnet bin/Debug/net10.0-windows/RelayHub.dll --hub-check
+
+    dotnet bin/Debug/net10.0-windows/RelayHub.dll --admin-check
+    dotnet bin/Debug/net10.0-windows/RelayHub.dll --phone-check
 
 For Node.js integration tests run the following from the repository root. The script starts a fresh local server on each of four consecutive ports to isolate rate limits. The last test waits for real leases to expire.
 

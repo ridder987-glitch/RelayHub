@@ -2,9 +2,17 @@
 
 Host 2–8 player rooms on a Windows PC and connect your own 3DS homebrew game using a C client. Players only need the compatible game build. The host can manage rooms from Windows or an Android phone.
 
-**[Download the v1.1.0 test release](https://github.com/ridder987-glitch/RelayHub/releases/tag/v1.1.0)** · [Setup guide](Guide.md) · [C SDK](SDK/START-HERE.md) · [Protocol](SDK/AI-HANDOFF.md)
+**[Download the v1.1.1 test release](https://github.com/ridder987-glitch/RelayHub/releases/tag/v1.1.1)** · [Setup guide](Guide.md) · [C SDK](SDK/START-HERE.md) · [Protocol](SDK/AI-HANDOFF.md)
 
-Choose **RelayHub-1.1.0-Windows-3DS.zip** under Assets for the installer and APK. GitHub’s automatically generated source archives contain the repository files.
+Choose **RelayHub-1.1.1-Windows-3DS.zip** under Assets for the installer and APK. GitHub’s automatically generated source archives contain the repository files.
+
+## v1.1.1 patch notes · .NET 10 LTS
+
+The Windows server and installer now bundle .NET 10 LTS (10.0.16). No separate .NET installation is required. The multiplayer protocol and C SDK interface are unchanged. Existing v1.1.0 games need no changes.
+
+Android v1.1.1 shows the app and server versions under **Server details**. On older servers, only the app version appears.
+
+**Upgrading from v1.1.0** — Wait for rooms to empty, exit RelayHub from the system tray and run RelayHubSetup.exe under the same Windows account. Choose **Repair / update**. Install RelayHub.apk over the previous public app. [See the setup guide](Guide.md#install-on-windows).
 
 ## v1.1.0 patch notes · Per-game controls
 
@@ -34,6 +42,8 @@ Your game implements its multiplayer interface, game rules and state synchroniza
 ## Testing and feedback
 
 **Original server:** Two-player multiplayer was tested successfully on physical Nintendo 3DS hardware.
+
+**RelayHub v1.1.1** — Local checks passed for eight simulated players over HTTPS, private invitations, room limits, session expiry, certificate rotation, phone administration and installer extraction. All 18 Android automation tests passed.
 
 **Standalone RelayHub v1.0.0:** Eight C clients exchanged messages over HTTPS in a local Windows test. Local checks also covered room capacity, private invitations, session expiry and TLS certificate renewal. All 16 automated Android tests passed.
 
