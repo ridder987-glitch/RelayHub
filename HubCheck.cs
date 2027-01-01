@@ -14,6 +14,11 @@ internal static class HubCheck {
         using var root=X509Certificate2.CreateFromPem(File.ReadAllText(Path.Combine(Hub.Home,"root.pem")));
         await using var srv=new RoomServer(41939,localTls:true);
         await srv.StartAsync();
+        var lan=LanCheck.Inspect(Hub.Settings with {Lan="127.0.0.1"});
+        Require(!lan.Local&&lan.Listening&&lan.Covered);
+        var missing=LanCheck.Inspect(Hub.Settings with {Lan="192.0.2.99"});
+        Require(!missing.Covered&&!missing.Listening);
+        Console.WriteLine("PASS local listener and certificate diagnostics");
         async Task<string> Verify(){
             string thumb="";
             using var client=new HttpClient(new HttpClientHandler{UseProxy=false,ServerCertificateCustomValidationCallback=(_,cert,_,errors)=>{

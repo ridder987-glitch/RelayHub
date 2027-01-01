@@ -38,7 +38,7 @@ internal sealed partial class RoomServer
             if(i==0)Check(!server.CanHost(ip,room.Info),"duplicate endpoint");
         }
         var snapshot=server.Inspect();
-        Check(snapshot.Rooms.Length==0&&snapshot.Admin!.Players.Length==0&&
+        Check(snapshot.Rooms.Length==4&&snapshot.Rooms.All(r=>r.Status=="Direct"&&r.Players==2)&&snapshot.Admin!.Players.Length==0&&
             snapshot.Admin.History.Daily[0] is {Direct:4,Relays:0,Unconfirmed:0},"direct counts and dashboard isolation");
         Check(!server.CanHost(ip,Info(34100))&&Rows(false).Length==0,"host quota");
         var id=server.presences.Keys.First();
@@ -52,7 +52,7 @@ internal sealed partial class RoomServer
         server.Disconnect(ip);
         Check(Rows().Length==0,"host ban cleanup");
         var relay=Listed(ip,34101);
-        relay.Expires=Now-1;relay.Hosting=relay.Visiting=true;relay.Ready.TrySetResult();
+        relay.Expires=Now-1;relay.Hosting=relay.Visiting=true;relay.Relay.Paired=true;
         relay.Visitor=new PlayerLink("192.0.2.11");
         server.online=2;
         Check(Rows().Single().GetProperty("players").GetInt32()==2&&Rows(false).Length==0,"paired beyond original host lease");
@@ -75,6 +75,10 @@ internal sealed partial class RoomServer
                     (!enabled||row.GetProperty("players").GetInt32()==1),"projection and open-first truncation");
             }
         }
+        foreach(var room in server.rooms.Values)room.Fields=new RoomFields {
+            ["abcdefghijkl"]=int.MinValue,["bcdefghijklm"]=int.MinValue,
+            ["cdefghijklmn"]=int.MinValue,["defghijklmno"]=int.MinValue};
+        Check(Rows().All(r=>r.GetProperty("fields").EnumerateObject().Count()==4),"maximum fields and wire size");
         server.presences[direct.Id].Expires=Now;
         server.Sweep();
         Check(server.CanHost("203.0.113.1",Info(36000)),"expired presence frees capacity");

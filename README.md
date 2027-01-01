@@ -2,9 +2,19 @@
 
 Host 2–8 player rooms on a Windows PC and connect your own 3DS homebrew game using a C client. Players only need the compatible game build. The host can manage rooms from Windows or an Android phone.
 
-**[Download the v1.1.1 test release](https://github.com/ridder987-glitch/RelayHub/releases/tag/v1.1.1)** · [Setup guide](Guide.md) · [C SDK](SDK/START-HERE.md) · [Protocol](SDK/AI-HANDOFF.md)
+**[Download the v1.2.0 test release](https://github.com/ridder987-glitch/RelayHub/releases/tag/v1.2.0)** · [Setup guide](Guide.md) · [C SDK](SDK/START-HERE.md) · [Protocol](SDK/AI-HANDOFF.md)
 
-Choose **RelayHub-1.1.1-Windows-3DS.zip** under Assets for the installer and APK. GitHub’s automatically generated source archives contain the repository files.
+Choose **RelayHub-1.2.0-Windows-3DS.zip** under Assets for the installer and APK. GitHub’s automatically generated source archives contain the repository files.
+
+## v1.2.0 patch notes · Reconnection and room details
+
+- **Reconnect after a brief interruption.** Two-player WebSocket games can opt into a 60-second recovery window. In v2 rooms for 2–8 players, the C SDK can recover the same slot from the same IP within 60 seconds of the last accepted request. Other members can keep playing during a guest outage.
+- **Show game details in the room browser.** Public hosts can share up to four numbers, such as map, difficulty, round or game mode. The detailed browser includes full rooms. Private rooms stay hidden.
+- **Manage rooms from Windows and Android.** Select a room to see game details, reconnecting players and direct-play listings. Removing a direct listing leaves peer gameplay running.
+- **Check a LAN setup.** Game Manager now checks the configured address, TCP listener and TLS certificate name and dates. Test from a second device to confirm reachability.
+- **Integrate with the updated C SDK.** The cursor sample demonstrates custom fields and opt-in recovery. Session recovery restores a connection or slot. The game must exchange fresh state. Server restarts, expired sessions and deliberate exits require a new session.
+
+**Upgrading** — Wait for rooms to empty, exit RelayHub from the tray and run RelayHubSetup.exe under the same Windows account. Choose **Repair / update** and install the new public APK over the previous one. Existing games can keep using their current protocol. Developers should re-export the SDK and rebuild with matching headers and sources to enable the new features. [Integration guide](Guide.md#integrate-an-existing-game)
 
 ## v1.1.1 patch notes · .NET 10 LTS
 
@@ -42,6 +52,8 @@ Your game implements its multiplayer interface, game rules and state synchroniza
 ## Testing and feedback
 
 **Original server:** Two-player multiplayer was tested successfully on physical Nintendo 3DS hardware.
+
+**RelayHub v1.2.0** — Local tests covered two-player WebSocket recovery, eight simulated group members, room metadata, expiry, legacy clients, moderation, LAN checks and installer extraction. All 19 automated Android tests passed. The updated C core compiled for ARM and ran in Windows tests.
 
 **RelayHub v1.1.1** — Local checks passed for eight simulated players over HTTPS, private invitations, room limits, session expiry, certificate rotation, phone administration and installer extraction. All 18 Android automation tests passed.
 

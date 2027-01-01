@@ -2,7 +2,7 @@
 # Run after a Debug build. Each suite gets its own in-memory abuse counters.
 param([string]$Server = "$PSScriptRoot/../bin/Debug/net10.0-windows/RelayHub.exe", [int]$Port = 41942)
 $ErrorActionPreference = 'Stop'
-foreach ($test in 'groups','direct','rooms','expiry') {
+foreach ($test in 'groups','groups120','fields','direct','rooms','expiry') {
     if (Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue) { throw "Port $Port already in use" }
     $process = Start-Process -FilePath $Server -ArgumentList "--headless --port $Port --seconds 200" -WindowStyle Hidden -PassThru
     try {

@@ -25,6 +25,8 @@ One Windows PC hosts rooms. A developer adds the network client to a game they c
 
 ## Connect across networks
 ### Local Wi-Fi or LAN
+Open Game Manager and choose Check LAN. This read-only check compares the configured address with active adapters, looks for a matching TCP listener and checks the certificate name and dates. It cannot tell whether another device can actually connect. Test on a second device before changing network settings.
+
 1. Open a command prompt and run ipconfig. Find the IPv4 address of the adapter connected to the router. Reserve that address in the router's DHCP settings.
 2. Confirm that Wi-Fi clients can reach the PC. Guest networks sometimes isolate devices. Check that the active Windows network profile matches the firewall rule.
 3. For a LAN-only setup use the LAN address at installation. For a public server on home Wi-Fi, some routers cannot loop traffic back through their public address. Use local DNS pointing the hostname at the PC, or use the certified LAN URL from SERVER.txt in RH_SERVER_URL for a local build. Retain the original CA and pin.
@@ -90,12 +92,18 @@ For core parser tests without curl, add -DRH_WITH_CURL=OFF to the first CMake co
 2. Connect Host to rh_create. Choose a name, public or private access, and capacity from 2 through 8 including the host. Display the session ID and invitation code for private rooms. Keep the session token secret.
 3. Connect Browse to rh_list. Display name and occupancy. Connect Join to rh_join with the selected ID and private code if needed. Up to 30 compatible open public rooms appear.
 4. Record session.slot and session.capacity. Slot 0 is the host. Run rh_sync every 100–200 ms even while waiting. Poll with an empty payload. Copy received bytes inside the callback before returning. Use the membership mask to remove departed players.
-5. Connect Leave to rh_leave. Close the transport with rh_close. Clean up curl, SOC and RomFS after all users are finished. Let players rejoin with a fresh session after sleep or connection loss.
+5. Connect Leave to rh_leave. Close the transport with rh_close. Clean up curl, SOC and RomFS after all users are finished. After a deliberate leave, server restart or session expiry, start a new session.
+
+### Optional room details and recovery
+- On v2, use rh_create_with_fields and rh_set_fields to publish up to four signed 32-bit numbers such as map, difficulty or round. Use unique keys of 1–12 characters starting with a lowercase letter and continuing with lowercase letters, digits or underscores. Keep secrets and player information out of these public fields. Use rh_list_details to include full rooms and disable Join for full entries. Private games stay hidden.
+- To enable automatic recovery on v2, call rh_auto_resume(client, 1). If rh_sync returns RH_RESUMED, exchange a fresh game snapshot on the next sync. Never replay an action whose delivery is uncertain. Retry temporary connection errors with a short delay. The same IP and valid bearer are required within 60 seconds of the last accepted request. An expired host ends the room. Other players may continue during a guest outage.
+- For two-player v1 WebSocket recovery, both players opt in on their initial relay connections. Follow the handshake and 60-second reconnect flow in Direct-v1.md. The separate direct mode can keep its public listing alive while the game handles peer traffic.
+- Re-export your kit and rebuild with matching headers and C sources to use these features. Keep session credentials in memory. Your game handles state restoration, reward deduplication and multiplayer compatibility.
 
 ### Game logic and limits
 Start with sample/motion.h. Replace the three-byte demo position with your own packet format. Define packet type, revision, tick, sequence and field sizes. Have the host validate input and send authoritative snapshots. Check sender slots and lengths. Ignore impossible actions and stale packets. Reset state when a slot is reused.
 
-V2 broadcasts each message to all other members. Each payload has a 1,024-byte limit. The relay buffers 32 frames per recipient and drops the oldest on overflow. Send regular complete snapshots. The limit is 30 sync requests per second per member. A player expires after 60 seconds without syncing. Your game implements rules, accounts and anti-cheat.
+V2 broadcasts each message to all other members. Each payload has a 1,024-byte limit. The relay buffers 32 frames per recipient and drops the oldest on overflow. Send regular complete snapshots. Sync, resume and field updates share a limit of 30 requests per second per member. A player expires after 60 seconds without an accepted request. Your game implements rules, accounts and anti-cheat.
 
 For two-player Direct IP handoff, read Direct-v1.md. V1 uses a separate API and optional WebSocket relay. Its C helper prepares requests only. Your game handles sockets and WebSockets. Use v2 for more than two players. AI-HANDOFF.md gives packet layouts, state transitions and error handling.
 
@@ -115,6 +123,8 @@ For two-player Direct IP handoff, read Direct-v1.md. V1 uses a separate API and 
 6. Use Alerts & widget for monitoring and notifications. Add the widget from the Android home screen. Test on cellular while the PC runs. Monitoring depends on connectivity and background permissions.
 
 ## Run and moderate the server
+Select a room in Windows or tap one in the Android app to see its details. Reconnecting means a v1 relay is held or a v2 player has been inactive for at least 10 seconds. A Direct listing reports peer play. Removing the listing leaves the peer connection running.
+
 - Rooms shows occupancy and lets you close a match. Players shows individual connections. Kicking a v2 guest lets others continue. Removing the host closes the room.
 - Security manages temporary and permanent IP bans and the activity log. A shared IP can affect multiple players.
 - Statistics, Uptime and Health show latency, activity, traffic, connection history and resource use. Direct matches that leave the server have no live relay ping.

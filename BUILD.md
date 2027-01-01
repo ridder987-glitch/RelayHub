@@ -1,4 +1,4 @@
-# Building RelayHub 1.1.1
+# Building RelayHub 1.2.0
 
 Use Windows x64, PowerShell 7.2+, the .NET 10 SDK and a JDK with java and javac on PATH (tested with JDK 25). Run the following from the repository root. Network access is required to restore dependencies.
 
@@ -20,10 +20,11 @@ Copy the SDK into the debug output and run the hub check first to prepare an iso
     Copy-Item SDK bin/Debug/net10.0-windows -Recurse -Force
     dotnet bin/Debug/net10.0-windows/RelayHub.dll --hub-check
 
+    dotnet bin/Debug/net10.0-windows/RelayHub.dll --relay-check --expiry
     dotnet bin/Debug/net10.0-windows/RelayHub.dll --admin-check
     dotnet bin/Debug/net10.0-windows/RelayHub.dll --phone-check
 
-For Node.js integration tests run the following from the repository root. The script starts a fresh local server on each of four consecutive ports to isolate rate limits. The last test waits for real leases to expire.
+For Node.js integration tests run the following from the repository root. The script starts a fresh local server on each of six consecutive ports to isolate rate limits. The last test waits for real leases to expire.
 
     pwsh -NoProfile -File tests/Run.ps1
 

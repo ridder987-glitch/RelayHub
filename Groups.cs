@@ -1,9 +1,16 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 internal sealed partial class RoomServer {
-    sealed record GroupInput(string Game,int Version,string Name="",int Capacity=4,bool Private=false,string Code="");
+    const int MemberLeaseMs=60000, ReconnectingMs=10000;
+    static readonly JsonSerializerOptions GroupJson=new(JsonSerializerDefaults.Web){
+        NumberHandling=JsonNumberHandling.Strict,AllowDuplicateProperties=false
+    };
+    sealed record GroupInput(string Game,int Version,string Name="",int Capacity=4,bool Private=false,string Code="",RoomFields? Fields=null);
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    sealed record FieldUpdate(RoomFields Fields);
     sealed class Member(string ip,int slot){
         internal readonly string Token=Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         internal readonly PlayerLink Player=new(ip);
@@ -11,12 +18,16 @@ internal sealed partial class RoomServer {
         internal string Role=>Slot==0?"Host":"Guest "+Slot;
         internal readonly Queue<(int slot,byte[] data)> Inbox=new();
         internal long Seen=Now,SampleAt,Window=Now;
+        internal bool Reconnecting=>Now-Seen>=ReconnectingMs;
         internal int Requests;
     }
     sealed class Party(GroupInput info){
         internal readonly string Id=Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
         internal readonly string Code=info.Private?Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4)):"";
-        internal readonly GroupInput Info=info;
+        internal readonly GroupInput Info=info with {Fields=null};
+        // Snapshots are replaced, never modified while the directory is being serialized.
+        internal RoomFields Fields=info.Fields??new();
+        internal string Status=>Members.Count>1?"Relaying":"Waiting";
         internal readonly Dictionary<int,Member> Members=[];
         internal readonly long Born=Now;
         internal long Bytes;
@@ -24,11 +35,12 @@ internal sealed partial class RoomServer {
     }
     readonly Dictionary<string,Party> groups=[];
     IEnumerable<RoomView> GroupRows()=>groups.Values.Select(p=>new RoomView(p.Id,p.Info.Game,p.Info.Name,
-        (p.Info.Private?"Private":"Public")+" / v2",p.Members.Count>1?"Relaying":"Waiting",
-        p.Members.Count,(int)((Now-p.Born)/1000),p.Bytes){Capacity=p.Info.Capacity,Version=p.Info.Version});
+        (p.Info.Private?"Private":"Public")+" / v2",p.Members.Values.Any(m=>m.Reconnecting)?"Reconnecting":p.Status,
+        p.Members.Count,(int)((Now-p.Born)/1000),p.Bytes){Capacity=p.Info.Capacity,Version=p.Info.Version,
+            Fields=p.Fields.Count>0?p.Fields:null});
     void GroupPlayers(List<PlayerView> players){
         foreach(var p in groups.Values)foreach(var m in p.Members.Values)
-            players.Add(m.Player.View(p.Info.Name,m.Role,p.Members.Count>1?"Relaying":"Waiting"));
+            players.Add(m.Player.View(p.Info.Name,m.Role,m.Reconnecting?"Reconnecting":p.Status));
     }
     void DropGroup(Party p,string why){
         if(!groups.Remove(p.Id))return;
@@ -58,7 +70,7 @@ internal sealed partial class RoomServer {
         }
     }
     void ExpireGroups(){
-        long cutoff=Now-60000;
+        long cutoff=Now-MemberLeaseMs;
         foreach(var p in groups.Values.ToArray()){
             if(p.Members[0].Seen<=cutoff)DropGroup(p,"Host expired");
             else foreach(var m in p.Members.Values.Where(m=>m.Seen<=cutoff).ToArray())Drop(p,m,"Idle");
@@ -72,14 +84,27 @@ internal sealed partial class RoomServer {
             object page;
             lock(gate){
                 Sweep();
-                int limit=Admit(game,ver,false)?admin.Games.Get(game,ver)?.Capacity??8:0;
-                page=new{rooms=groups.Values.Where(p=>p.Members.Count<limit&&!p.Info.Private&&p.Info.Game==game&&p.Info.Version==ver&&p.Members.Count<p.Info.Capacity)
-                    .Take(30).Select(p=>new{id=p.Id,name=p.Info.Name,players=p.Members.Count,capacity=Math.Min(limit,p.Info.Capacity)}).ToArray()};
+                bool details=r.Query["details"].ToString()=="1";
+                var rule=admin.Games.Get(game,ver);
+                int limit=rule?.Capacity??8;
+                bool admission=Admit(game,ver,false);
+                var rows=groups.Values.Where(p=>!p.Info.Private&&p.Info.Game==game&&p.Info.Version==ver)
+                    .Select(p=>new{p,players=p.Members.Count,cap=Math.Min(limit,p.Info.Capacity)});
+                if(details){
+                    // Keep public full rooms visible but don't present unavailable seats as joinable.
+                    page=new{rooms=rows.Where(x=>rule?.AllowJoins!=false&&(admission||x.players>=x.cap))
+                        .OrderBy(x=>x.players>=x.cap).Take(30)
+                        .Select(x=>new{id=x.p.Id,name=x.p.Info.Name,x.players,
+                            capacity=Math.Max(x.players,x.cap),fields=x.p.Fields}).ToArray()};
+                }else{
+                    page=new{rooms=rows.Where(x=>admission&&x.players<x.cap).Take(30)
+                        .Select(x=>new{id=x.p.Id,name=x.p.Info.Name,x.players,capacity=x.cap}).ToArray()};
+                }
             }
             await Reply(c,200,page);return;
         }
         string[] parts=path.Split('/');
-        if(r.Method!="POST"||!(path=="/v2/rooms"||parts.Length==5&&parts[2]=="rooms"&&parts[4] is "join" or "sync" or "leave")){
+        if(r.Method!="POST"||!(path=="/v2/rooms"||parts.Length==5&&parts[2]=="rooms"&&parts[4] is "join" or "sync" or "leave" or "resume" or "fields")){
             await Error(c,404,"route");return;
         }
         string op=parts.Length==3?"create":parts[4],id=parts.Length==3?"":parts[3];
@@ -94,15 +119,22 @@ internal sealed partial class RoomServer {
         if(used>1024){await Error(c,413,"length");return;}
         Array.Resize(ref raw,used);
         GroupInput? input=null;
+        RoomFields? fields=null;
         if(op is "create" or "join"){
-            try{input=JsonSerializer.Deserialize<GroupInput>(raw,Input);}catch(JsonException){}
+            try{input=JsonSerializer.Deserialize<GroupInput>(raw,GroupJson);}catch(JsonException){}
             if(input==null||!Tag(input.Game)||input.Version<1||input.Capacity is <2 or >8||
+                input.Fields!=null&&(op!="create"||input.Private||!input.Fields.Valid)||
                 op=="create"&&(string.IsNullOrWhiteSpace(input.Name)||input.Name.Length>32||input.Name.Any(ch=>ch<' '||ch>'~'||ch=='"'||ch==92))){
                 await Error(c,400,"invalid_room");return;
             }
+        }else if(op=="fields"){
+            try{fields=JsonSerializer.Deserialize<FieldUpdate>(raw,GroupJson)?.Fields;}catch(JsonException){}
+            if(fields==null||!fields.Valid){await Error(c,400,"invalid_fields");return;}
+        }else if(op=="resume"&&used!=0){
+            await Error(c,400,"empty_body_required");return;
         }
         (int status,object result) reply;
-        lock(gate)reply=HandleGroup(c,ip,op,id,input,raw);
+        lock(gate)reply=HandleGroup(c,ip,op,id,input,raw,fields);
         if(reply.status>=400){
             Health.Failure(reply.status switch{403=>"Invalid session or blocked address",404=>"Room unavailable",409=>"Room full",429=>"Rate or room limit",_=>"Relay request failed"});
         }
@@ -111,7 +143,7 @@ internal sealed partial class RoomServer {
             await c.Response.Body.WriteAsync(bytesOut,c.RequestAborted);
         }else await Reply(c,reply.status,reply.result);
     }
-    (int,object) HandleGroup(HttpContext c,string ip,string op,string id,GroupInput? data,byte[] body){
+    (int,object) HandleGroup(HttpContext c,string ip,string op,string id,GroupInput? data,byte[] body,RoomFields? fields){
         if(stopping||Policy.IsBanned(ip))return (403,new{error="blocked"});
         Party? p;
         if(data!=null){
@@ -133,15 +165,27 @@ internal sealed partial class RoomServer {
             history.Online(++online);PublishWatch("joined",1);Log(p.Info.Name+" / "+(slot==0?"Room opened":m.Role+" joined"));
             return (200,new{id=p.Id,token=m.Token,slot,capacity=p.Info.Capacity,code=p.Code});
         }
+        if(op=="resume")ExpireGroups();
         string auth=c.Request.Headers.Authorization.ToString();
         if(!groups.TryGetValue(id,out p)||!auth.StartsWith("Bearer ",StringComparison.Ordinal))return (403,new{error="session"});
         var me=p.Members.Values.FirstOrDefault(m=>m.Token==auth[7..]&&m.Player.Ip==ip);
-        if(me==null||Now-me.Seen>=60000||Now-p.Members[0].Seen>=60000)return (403,new{error="session"});
-        if(op=="leave"){Drop(p,me,"Disconnected");return (200,new{ok=true});}
         long now=Now;
+        if(me==null||now-me.Seen>=MemberLeaseMs||now-p.Members[0].Seen>=MemberLeaseMs)return (403,new{error="session"});
+        if(op=="leave"){Drop(p,me,"Disconnected");return (200,new{ok=true});}
+        if(op=="fields"&&(me.Slot!=0||p.Info.Private))return (403,new{error="fields_denied"});
         if(now-me.Window>=1000){me.Window=now;me.Requests=0;}
         if(++me.Requests>30)return (429,new{error="sync_rate"});
         me.Seen=now;
+        if(op=="resume"){
+            // A polling client already owns its slot for the duration of the lease.
+            // Recovery requests fresh state without another join or another history entry.
+            me.Inbox.Clear();
+            return (200,new{ok=true,slot=me.Slot,capacity=p.Info.Capacity,players=p.Members.Count});
+        }
+        if(fields!=null){
+            p.Fields=fields;
+            return (200,new{ok=true});
+        }
         if(now>=me.SampleAt){
             me.SampleAt=now+5000;me.Player.Attach(c);var ms=me.Player.Ping(true);
             Health.Ping(me.Player,me.Role,ms);if(ms.HasValue)history.Ping(ms.Value);

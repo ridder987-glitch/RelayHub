@@ -101,7 +101,7 @@ internal sealed partial class Dashboard:Form
         };
         end.Click+=async(_,_)=>{
             var r=stats.Rooms.FirstOrDefault(r=>r.Id==selected);
-            if(r!=null&&MessageBox.Show(this,"Close "+r.Name+"? Any relay session in this room will disconnect.",
+            if(r!=null&&MessageBox.Show(this,r.Status=="Direct"?"Remove "+r.Name+" from discovery? Direct play will continue.":"Close "+r.Name+"? Any relay session in this room will disconnect.",
                 Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes){
                 if(background)await Request("kick "+r.Id);
                 else server?.Kick(r.Id);

@@ -16,6 +16,26 @@ Integrate a 2–8 player game with a self-hosted RelayHub v2 server. This packag
 4. Start with the three-byte movement packet in sample/motion.h. Send the local position with rh_sync and draw each remote position using its sender slot. Once that works, replace the packet with your game's inputs and host snapshots. AI-HANDOFF.md describes the wire format and error handling.
 5. Test two copies with the same game ID and version before enabling more players. Increment RH_VERSION whenever incompatible packet formats or rules change. Export a new kit if the server address changes. The relay carries messages. Your game implements gameplay, permissions and synchronization.
 
+## Add public room details and recovery in 1.2.0
+
+Rebuild your game with the new headers and source together. The new SDK expands rh_client and rh_room. Existing calls remain available. Use RelayHub 1.2.0 or newer for these optional features.
+
+```c
+/* On the network worker, after rh_init succeeds. */
+rh_auto_resume(&client, 1);
+rh_field fields[] = {{"map", 2}, {"difficulty", 1}};
+int rc = rh_create_with_fields(&client, "Open lobby", 4, fields, 2);
+if (rc == RH_OK) {
+    /* Later, when the host changes the map, replace both fields. */
+    fields[0].value = 3;
+    rc = rh_set_fields(&client, fields, 2);
+}
+```
+
+On the browse screen call rh_list_details and read rooms[i].fields up to field_count. Use players and capacity to label full rooms. Keep each key unique, starting with a lowercase letter and using up to 12 lowercase letters, digits or underscores. Publish only game data safe for strangers to read. The server accepts up to four signed 32-bit integers. Use rh_set_fields(&client, NULL, 0) to clear them.
+
+Both the host and guests can enable recovery. Check rh_sync for RH_RESUMED before handling errors. After recovery send fresh game state and reset old prediction buffers. Never replay an uncertain action. On RH_IO back off before the next call. The original token and IP must still match within the 60-second inactivity lease. Existing games that leave automatic recovery off can call rh_resume explicitly. See AI-HANDOFF.md for the return codes and wire format.
+
 ## 3DS
 
 Use devkitPro's devkitARM, libctru, make and 3DS portlibs for libcurl with HTTPS, its TLS dependencies and zlib. A desktop curl library cannot be linked into an ARM executable. Use a current libcurl backend supporting CURLOPT_PINNEDPUBLICKEY and CA file verification. In the devkitPro shell run `make` from this folder. The Makefile defaults to mbedTLS. Override CURL_LIBS with your port's static link dependencies if required. Put cursor.3dsx under /3ds/RelayHub/ on the SD card and open it in Homebrew Launcher.
@@ -34,7 +54,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 From the SDK root run the built cursor executable with `host` or `join`. An optional room ID and private code may follow join. Do not put real private codes into shared terminal history. Launch a second client before the host demo exits after 300 ticks. Use `-DRH_WITH_CURL=OFF` for core tests without a TLS toolchain.
 
-For a Windows-only smoke test, start an isolated development server on **127.0.0.1:41938** with HTTP loopback enabled. Run the built rh_local.exe. It creates and removes test rooms and checks private and public joins, an eighth guest rejection and 1024-byte broadcasts. It cannot test certificate handling. It is excluded from the sample and library. Never link tests/local.c into a game.
+For a Windows-only smoke test, start an isolated development server on **127.0.0.1:41938** with HTTP loopback enabled. Run the built rh_local.exe. It creates and removes test rooms and checks private and public joins, a ninth player rejection, 1024-byte broadcasts, custom fields and recovery for every slot. It cannot test certificate handling. It is excluded from the sample and library. Never link tests/local.c into a game.
 
 ## Files
 

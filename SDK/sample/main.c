@@ -20,19 +20,24 @@ static int run_game(int host,const char *join_id,const char *code){
     rh_https *h=rh_open(RH_SERVER_URL,RH_SERVER_PIN,RH_CA_FILE);
     if(!h){puts("Check URL, CA path and pin configuration.");return RH_INVALID;}
     int rc=rh_init(&c,rh_curl,h,RH_GAME,RH_VERSION);
-    if(!rc&&host)rc=rh_create(&c,"Cursor demo",8,0);
+    const rh_field metadata[]={{"map",1},{"round",1}};
+    if(!rc)rh_auto_resume(&c,1);
+    if(!rc&&host)rc=rh_create_with_fields(&c,"Cursor demo",8,metadata,2);
     if(!rc&&!host){
         size_t count=0;
         if(!join_id){
-            rc=rh_list(&c,rooms,&count);
-            if(!rc&&!count){puts("No open rooms. Start a host first.");rh_close(h);return RH_INVALID;}
-            if(!rc)join_id=rooms[0].id;
+            rc=rh_list_details(&c,rooms,&count);
+            size_t i=0;
+            while(i<count&&rooms[i].players>=rooms[i].capacity)i++;
+            if(!rc&&i==count){puts("No open rooms. Start a host first.");rh_close(h);return RH_INVALID;}
+            if(!rc)join_id=rooms[i].id;
         }
         if(!rc)rc=rh_join(&c,join_id,code);
     }
     if(rc){rh_close(h);return rc;}
     printf("Room %s / slot %u\n",c.session.id,c.session.slot);
     world state={0};
+    unsigned failures=0;
     #ifdef __3DS__
     for(;;){
 #else
@@ -51,6 +56,24 @@ static int run_game(int host,const char *join_id,const char *code){
         dx=tick%80<40?1:-1;
 #endif
         rc=move_and_sync(&c,&state,dx,dy);
+        if(rc==RH_IO&&++failures<=4){
+            puts("Connection lost. Recovering slot...");
+#ifdef __3DS__
+            svcSleepThread(1000000000LL);
+#elif defined(_WIN32)
+            Sleep(1000);
+#else
+            sleep(1);
+#endif
+            continue;
+        }
+        if(rc==RH_RESUMED){
+            for(unsigned i=0;i<8;i++)if(i!=c.session.slot)state.peers[i].known=0;
+            puts("Slot restored. Refreshing positions.");
+            failures=0;
+            continue;
+        }
+        failures=0;
         if(rc==403&&!host){
             puts("Session ended. The host may have left or access expired.");
             rc=0;

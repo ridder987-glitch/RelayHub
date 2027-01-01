@@ -11,6 +11,7 @@ internal static class Program {
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
 #if DEBUG
+        if(args.Contains("--relay-check"))return RoomServer.CheckRecovery(args.Contains("--expiry")).GetAwaiter().GetResult();
         if(args.Contains("--hub-check"))return HubCheck.Run().GetAwaiter().GetResult();
         if(args.Contains("--phone-check"))return PhoneTests.Run().GetAwaiter().GetResult();
         if(args.Contains("--admin-check")){

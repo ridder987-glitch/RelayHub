@@ -176,6 +176,7 @@ internal sealed partial class Dashboard
             periods[i].Visible=view==3;periods[i].Primary=i==period;periods[i].Invalidate();
         }
         logs.Visible=view is 2 or 5;logs.Text=view==5?"Back to bans":"View log";
+        end.Text=view==0&&stats.Rooms.Any(r=>r.Id==selected&&r.Status=="Direct")?"Unlist room":"Close room";
         end.Visible=view==0;kick.Visible=view==1;lift.Visible=view==2;ban.Visible=view is 1 or 2;
         end.Enabled=kick.Enabled=lift.Enabled=allowed&&selected!=null;
         ban.Enabled=allowed&&(view==2||selected!=null);

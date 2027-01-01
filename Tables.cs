@@ -90,6 +90,21 @@ internal sealed partial class Dashboard
             label(text,x,241,18,White,true);
             stroke(left+1,277,W-31,277,Line);
         }
+        if(view==0&&stats.Rooms.FirstOrDefault(r=>r.Id==selected) is {} room){
+            Title("Room details");
+            label(room.Name,x,292,16,White,true,293);
+            label($"{room.Game}   /   v{room.Version}",x,321,13,Grey,false,293);
+            label($"{room.Status}    {room.Players}/{room.Capacity} players",x,349,14,Blue,true,293);
+            if(room.Fields is {Count:>0} fields){
+                int y=392;
+                foreach(var field in fields){
+                    label(field.Key,x,y,14,Grey,false,154);
+                    label(field.Value.ToString(),x+158,y,14,Mint,true,135);
+                    y+=31;
+                }
+            }else label("No game details shared",x,393,13,Grey,false,292);
+            return true;
+        }
         if(view==6){
             Title("Remote administration");
             bool enabled=Panel?.Enabled==true;

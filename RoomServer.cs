@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
-internal sealed record RoomView(string Id,string Game,string Name,string Mode,string Status,int Players,int Seconds,long Bytes){public int Capacity {get;init;}=2;public int Version {get;init;}=1;}
+internal sealed record RoomView(string Id,string Game,string Name,string Mode,string Status,int Players,int Seconds,long Bytes){public int Capacity {get;init;}=2;public int Version {get;init;}=1; [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public RoomFields? Fields {get;init;}}
 internal sealed record Snapshot(RoomView[] Rooms,long Bytes,long Packets,int Joins,string[] Events){
     public GamePolicy[] GamePolicies {get;init;}=[];
     public AdminView? Admin {get;init;}
@@ -31,13 +31,11 @@ internal sealed partial class RoomServer : IAsyncDisposable
         public PlayerLink? Visitor;
         public bool Hosting, Visiting;
         public int Connected;
-        public bool Paired=>Hosting && Visiting && Ready.Task.IsCompletedSuccessfully;
+        public RoomFields? Fields;
+        public readonly RelayState Relay=new();
+        public bool Paired=>Relay.Paired;
+        public bool Holding=>Relay.Until!=0;
         public bool Available=>!Visiting && Reserved<=Now;
-        public readonly CancellationTokenSource End=new();
-        public readonly TaskCompletionSource<WebSocket> A=new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public readonly TaskCompletionSource<WebSocket> B=new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public readonly TaskCompletionSource Ready=new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public int ReadyCount;
     }
     private static long Now=>Environment.TickCount64;
     private static string Secret()=>Guid.NewGuid().ToString("D");
@@ -121,7 +119,7 @@ internal sealed partial class RoomServer : IAsyncDisposable
                 Sweep();
                 long now=Now;
                 foreach(var room in rooms.Values)
-                    if(room.Paired && now>=room.NextSample)Sample(room);
+                    if(room.Paired && !room.Holding && now>=room.NextSample)Sample(room);
             }
         },null,1000,1000);
     }
@@ -161,7 +159,7 @@ internal sealed partial class RoomServer : IAsyncDisposable
         if(r.Visitor!=null)Health.Connection(r.Visitor,r.Info.Name,"Guest",End(r.Visitor),true);
         Log($"{r.Info.Name}   /   {why}");
         PublishWatch(direct?"direct":r.Connected>0?"left":"rooms",direct?2:r.Connected);
-        _=r.End.CancelAsync();
+        EndRelay(r);
         return retained;
     }
     public void Kick(string id){
@@ -201,6 +199,10 @@ internal sealed partial class RoomServer : IAsyncDisposable
         ExpireGroups();
         foreach(var entry in presences)if(entry.Value.Expires<=now)presences.Remove(entry.Key);
         foreach(var r in rooms.Values.ToArray()){
+            if(r.Holding){
+                if(now>=r.Relay.Until)Remove(r,"Reconnect expired",failure:true);
+                continue;
+            }
             if(r.Paired){
                 if(now-Interlocked.Read(ref r.Owner.LastData)>=idleMs ||
                    r.Visitor!=null && now-Interlocked.Read(ref r.Visitor.LastData)>=idleMs)
@@ -220,14 +222,17 @@ internal sealed partial class RoomServer : IAsyncDisposable
         List<PlayerView> players=new();
         lock(gate){
         foreach(var r in rooms.Values){
-            players.Add(r.Owner.View(r.Info.Name,"Host",r.Paired?"Relaying":r.Hosting?"Waiting":"Listed"));
-            if(r.Visitor!=null)players.Add(r.Visitor.View(r.Info.Name,"Guest",r.Paired?"Relaying":r.Visiting?"Waiting":"Reserved"));
+            players.Add(r.Owner.View(r.Info.Name,"Host",r.Holding?"Reconnecting":r.Paired?"Relaying":r.Hosting?"Waiting":"Listed"));
+            if(r.Visitor!=null)players.Add(r.Visitor.View(r.Info.Name,"Guest",r.Holding?"Reconnecting":r.Paired?"Relaying":r.Visiting?"Waiting":"Reserved"));
         }
         GroupPlayers(players);
         view=new(rooms.Values.Select(r=>new RoomView(r.Id,r.Info.Game,r.Info.Name,
             (r.Code==null?"Public":"Private")+" / "+r.Info.Protocol.ToUpperInvariant(),
-            r.Paired?"Relaying":r.Visiting?"Awaiting host":!r.Available?"Reserved":r.Hosting?"Relay ready":"Open",
-            r.Paired?2:1,(int)((Now-r.Born)/1000),Interlocked.Read(ref r.Bytes))).Concat(GroupRows()).ToArray(),
+            r.Holding?"Reconnecting":r.Paired?"Relaying":r.Visiting?"Awaiting host":!r.Available?"Reserved":r.Hosting?"Relay ready":"Open",
+            r.Paired?2:1,(int)((Now-r.Born)/1000),Interlocked.Read(ref r.Bytes)){Fields=r.Fields})
+            .Concat(presences.Values.Where(p=>p.Expires>Now).Select(p=>new RoomView(p.Row.Id,p.Row.Game,p.Row.Name,
+                "Public / "+p.Row.Protocol.ToUpperInvariant(),"Direct",2,(int)((Now-p.Row.Born)/1000),0){Fields=p.Row.Fields}))
+            .Concat(GroupRows()).ToArray(),
             Interlocked.Read(ref bytes),Interlocked.Read(ref packets),joins,events.Reverse().ToArray());
         }
         return view with {GamePolicies=admin.Games.List(),Admin=admin.Read(players.ToArray(),history),Health=Health.Read(true)};
@@ -287,6 +292,7 @@ internal sealed partial class RoomServer : IAsyncDisposable
                         code=RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZ23456789",8);
                     }while(rooms.Values.Any(r=>r.Code==code));
                     created=new(data with{Name=data.Name.Trim()},ip,code);
+                    UpdateFields(created,req);
                     rooms.Add(created.Id,created);
                     Health.Connection(created.Owner,created.Info.Name,"Host","Room listed");
                     PublishWatch("rooms");
@@ -328,135 +334,27 @@ internal sealed partial class RoomServer : IAsyncDisposable
             }else if(token.Length==0){status=401;result=new {error="unauthorized"};}
             else if(room==null&&presences.TryGetValue(id,out var presence)&&presence.Expires>Now&&presence.HostToken==token){
                 if(hasBody){status=400;result=new {error="empty_body_required"};}
-                else if(op=="heartbeat")presence.Expires=Now+LeaseMs;
-                else if(extended&&report)result=new {ok=true,presence=true};
-                else if(req.Headers.ContainsKey("X-3DS-Connection")||req.Headers.ContainsKey("X-3DS-Occupancy")){
+                else if(op=="heartbeat"){UpdateFields(presence,req);presence.Expires=Now+LeaseMs;}
+                else if(extended&&report){UpdateFields(presence,req);result=new {ok=true,presence=true};}
+                else if(req.Headers.ContainsKey("X-3DS-Connection")||(!extended&&req.Headers.ContainsKey("X-3DS-Occupancy"))){
                     status=400;result=new {error="unexpected_headers"};
                 }else presences.Remove(id);
             }
             else if(room==null||room.Host!=token){deniedToken=room!=null;status=404;result=new {error="missing_or_denied"};}
             else if(op=="close"){
                 if(extended&&hasBody){status=400;result=new {error="empty_body_required"};}
-                else if(Remove(room,"Host closed",report,keepPresence:extended))result=new {ok=true,presence=true};
+                else {
+                    if(extended&&report)UpdateFields(room,req);
+                    if(Remove(room,"Host closed",report,keepPresence:extended))result=new {ok=true,presence=true};
+                }
             }
-            else room.Expires=Now+LeaseMs;
+            else {UpdateFields(room,req);room.Expires=Now+LeaseMs;}
         }
         if(status==401||deniedToken)Policy.Report(ip,"Rejected host token");
         if(status!=200)Health.Failure(status==409?"Room unavailable":status==403?"Blocked or paused":"Host access denied");
         await Reply(c,status,result);
     }
 
-    private async Task Relay(HttpContext c,string id,string token){
-        string ip=c.Connection.RemoteIpAddress!.ToString();
-        Room? room;
-        bool host=false;
-        int error=0;
-        lock(gate){
-            Sweep();
-            if(!rooms.TryGetValue(id,out room)||token.Length==0||stopping||Policy.IsBanned(ip))error=403;
-            else if(token==room.Host){
-                if(room.Hosting)error=409;
-                else {room.Hosting=host=true;room.Owner.Attach(c);}
-            }else if(token==room.Guest&&Now<room.Reserved){
-                if(room.Visiting)error=409;
-                else {room.Visiting=true;room.Visitor!.Attach(c);}
-            }else error=403;
-        }
-        if(error!=0||room==null){
-            Health.Failure(error==409?"Duplicate relay":"Relay access denied");
-            Policy.Report(ip,"Relay access denied");await Error(c,error,"relay_denied");return;
-        }
-        var player=host?room.Owner:room.Visitor!;
-        using var life=CancellationTokenSource.CreateLinkedTokenSource(room.End.Token,c.RequestAborted);
-        var ct=life.Token;
-        string reason="Upgrade failed";
-        bool failed=true;
-        var sessionHistory=history;
-        try{
-            using var socket=await c.WebSockets.AcceptWebSocketAsync();
-            lock(gate){
-                if(!rooms.ContainsKey(room.Id))return;
-                room.Connected++;
-                Health.Connection(player,room.Info.Name,host?"Host":"Guest","Relay connected");
-                PublishWatch("joined",1);
-            }
-            (host?room.A:room.B).TrySetResult(socket);
-            var partner=(host?room.B:room.A).Task;
-            var buf=new byte[4097];
-            reason="Unexpected disconnect";
-            // Read while waiting to detect a disconnected host. Clients must
-            // wait for ready before sending any gameplay bytes.
-            var first=socket.ReceiveAsync(buf.AsMemory(),ct).AsTask();
-            if(await Task.WhenAny(partner,first)!=partner){
-                if((await first).MessageType==WebSocketMessageType.Close){reason="Disconnected";failed=false;}
-                else reason="Data before ready";
-                return;
-            }
-            reason="Handshake timeout";
-            life.CancelAfter(5000);
-            var peer=await partner;
-            await socket.SendAsync(ReadyFrame.AsMemory(),WebSocketMessageType.Text,true,ct);
-            if(Interlocked.Increment(ref room.ReadyCount)==2){
-                lock(gate){
-                    if(!rooms.ContainsKey(room.Id))return;
-                    room.Owner.LastData=room.Visitor!.LastData=Now;
-                    room.Ready.TrySetResult();
-                    online+=2;
-                    history.Relay();
-                    history.Online(online);
-                    PublishWatch("rooms");
-                    Sample(room);
-                    Log($"{room.Info.Name}   /   Relay connected");
-                }
-            }
-            await room.Ready.Task.WaitAsync(ct);
-            life.CancelAfter(Timeout.Infinite);
-            long window=Now;int count=0;
-            for(;;){
-                int len=0;ValueWebSocketReceiveResult msg;
-                reason="Unexpected disconnect";
-                do{
-                    if(first!=null){msg=await first;first=null;}
-                    else msg=await socket.ReceiveAsync(buf.AsMemory(len),ct);
-                    if(msg.MessageType!=WebSocketMessageType.Binary){
-                        if(msg.MessageType==WebSocketMessageType.Text){reason="Invalid relay frame";Policy.Report(ip,reason);}
-                        else if(socket.CloseStatus is null or WebSocketCloseStatus.NormalClosure or WebSocketCloseStatus.Empty or WebSocketCloseStatus.EndpointUnavailable){
-                            reason="Disconnected";failed=false;
-                        }
-                        return;
-                    }
-                    len+=msg.Count;
-                    if(len>4096){reason="Oversized relay frame";Policy.Report(ip,reason);return;}
-                    long now=Now;
-                    if(now-window>=1000){window=now;count=0;}
-                    if(++count>180){reason="Relay flood limit";Policy.Report(ip,reason);return;}
-                }while(!msg.EndOfMessage);
-                if(len==0){reason="Empty relay frame";Policy.Report(ip,reason);return;}
-                Interlocked.Exchange(ref player.LastData,Now);
-                Health.Received(len);
-                reason="Relay I/O error";
-                var write=peer.SendAsync(buf.AsMemory(0,len),WebSocketMessageType.Binary,true,ct);
-                // The sweep owns receive inactivity. Arm a deadline only when
-                // the socket actually needs to wait for a send to complete.
-                if(!write.IsCompleted){
-                    life.CancelAfter(5000);
-                    await write;
-                    life.CancelAfter(Timeout.Infinite);
-                }else write.GetAwaiter().GetResult();
-                Health.Sent(len);
-                Interlocked.Add(ref room.Bytes,len);
-                Interlocked.Add(ref bytes,len);
-                Interlocked.Add(ref player.Bytes,len);
-                sessionHistory.Relayed(len);
-                Interlocked.Increment(ref packets);
-            }
-        }catch(Exception ex)when(ex is OperationCanceledException or WebSocketException or IOException or ObjectDisposedException){
-            if(reason=="Relay I/O error"&&ex is OperationCanceledException&&!c.RequestAborted.IsCancellationRequested)
-                reason="Send timeout";
-            else if(reason=="Handshake timeout"&&ex is not OperationCanceledException)reason="Relay I/O error";
-        }
-        finally{lock(gate)Remove(room,reason,origin:reason is "Relay I/O error" or "Send timeout"?null:player,failure:failed);}
-    }
     public async ValueTask DisposeAsync(){
         try{
         sweep?.Dispose();

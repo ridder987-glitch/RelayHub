@@ -128,7 +128,8 @@ internal sealed partial class Dashboard{
             }
         });
 
-        Btn("Open setup and integration guide",28,373,357,()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe"){Arguments="\""+Path.Combine(AppContext.BaseDirectory,"START-HERE.txt")+"\"",UseShellExecute=true}));
+        Btn("Check LAN",28,373,120,()=>MessageBox.Show(dlg,LanCheck.Report(cfg),"Local network check"));
+        Btn("Setup and integration guide",158,373,227,()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe"){Arguments="\""+Path.Combine(AppContext.BaseDirectory,"START-HERE.txt")+"\"",UseShellExecute=true}));
         Title("Pair a phone",688,12);
         using var gen=new QRCodeGenerator();using var data=gen.CreateQrCode(uri,QRCodeGenerator.ECCLevel.M);
         using var code=new PngByteQRCode(data);using var stream=new MemoryStream(code.GetGraphic(6));

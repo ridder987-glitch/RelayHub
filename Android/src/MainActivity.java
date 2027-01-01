@@ -738,6 +738,31 @@ public final class MainActivity extends AdminViews {
         return row.optString(tab == BANS ? "ip" : tab == STATS ? "start" : "id");
     }
 
+    private void roomFields(LinearLayout card,JSONObject room) {
+        JSONObject fields = room.optJSONObject("fields");
+        if (fields == null || fields.length() == 0 || fields.length() > 4 ||
+                room.optString("mode").startsWith("Private")) return;
+        // Keep game-defined keys literal and stable across dashboard refreshes.
+        java.util.TreeMap<String,Integer> values = new java.util.TreeMap<>();
+        java.util.Iterator<String> keys = fields.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            Object value = fields.opt(key);
+            if (!key.matches("[a-z][a-z0-9_]{0,11}") || !(value instanceof Integer)) return;
+            values.put(key,(Integer)value);
+        }
+        LinearLayout box = add(card,column(),12);
+        box.setBackground(surface(BG,10,EDGE));
+        pad(box,12,10);
+        add(box,label("Game details",14,BLUE,true),0);
+        for (String key : values.keySet()) {
+            LinearLayout pair = add(box,row(),7);
+            stretch(pair,label(key,14,GREY,false),0);
+            TextView value = stretch(pair,label(String.valueOf(values.get(key)),14,WHITE,true),6);
+            value.setGravity(Gravity.END);
+        }
+    }
+
     private void entry(LinearLayout wrap,JSONObject data) {
         String key = key(data);
         int pageId = page();
@@ -776,20 +801,30 @@ public final class MainActivity extends AdminViews {
         if (tab == ROOMS) {
             state = data.optString("status");
             add(card,note(data.optString("game")+"   ·   v"+data.optInt("version",1)+"   ·   "+data.optString("mode")),5);
-            add(card,label(state+"   ·   "+data.optInt("players")+" / "+data.optInt("capacity",2),15,
-                "Relaying".equals(state) ? MINT : BLUE,true),8);
+            int color = "Reconnecting".equals(state) ? GOLD :
+                    "Relaying".equals(state) || "Direct".equals(state) ? MINT : BLUE;
+            add(card,label(state+"   ·   "+data.optInt("players")+" / "+data.optInt("capacity",2),15,color,true),8);
         } else {
             add(card,note(data.optString("room")+"   ·   "+state),5);
             double ping = data.isNull("ping") ? -1 : data.optDouble("ping",-1);
-            if (ping >= 0) add(card,label(pingText(ping)+"   ·   "+qualityOf(ping),15,pingColor(ping),true),8);
+            if (ping >= 0 && !"Reconnecting".equals(state))
+                add(card,label(pingText(ping)+"   ·   "+qualityOf(ping),15,pingColor(ping),true),8);
         }
-        add(card,note(duration(data.optLong("seconds"))+"   ·   "+size(data.optLong("bytes"))),6);
+        boolean direct = tab == ROOMS && "Direct".equals(state);
+        add(card,note(duration(data.optLong("seconds"))+"   ·   "+
+            (direct ? "Reported by host" : size(data.optLong("bytes")))),6);
         if (!active) return;
         String command=closeCommand(key,tab==ROOMS);
         if (tab == ROOMS) {
-            TextView b = add(card,action("Close room",PINK,() -> confirm("Close "+title+"?",
-                "All players in this room will lose their relay connection.","Close room",PINK,
-                () -> session.command(command,"Room closed."))),14);
+            if ("Reconnecting".equals(state))
+                add(card,note("Player slots are reserved while the game reconnects."),10);
+            roomFields(card,data);
+            String actionText = direct ? "Remove listing" : "Close room";
+            String detail = direct ? "The direct match can continue after it disappears from the room browser." :
+                    "Players will lose their relay connection and cannot resume this room.";
+            TextView b = add(card,action(actionText,PINK,() ->
+                confirm((direct ? "Remove listing for " : "Close ")+title+"?",detail,actionText,PINK,
+                    () -> session.command(command,direct ? "Listing removed." : "Room closed."))),14);
             enable(b,session.current()&&command!=null);
         } else {
             LinearLayout actions = add(card,row(),14);

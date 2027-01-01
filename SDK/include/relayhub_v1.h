@@ -4,6 +4,20 @@
 #include "relayhub.h"
 #include <stdio.h>
 #include <string.h>
+/* Set only on authenticated relay upgrades. Use the same bearer and URL on resume. */
+#define RH_V1_SESSION_HEADER "X-3DS-Session"
+#define RH_V1_INITIAL "v2"
+#define RH_V1_RESUME "resume"
+#define RH_V1_FIELDS_HEADER "X-RelayHub-Fields"
+#define RH_V1_OCCUPANCY_HEADER "X-3DS-Occupancy"
+#define RH_V1_EVENT_SIZE 160
+/* Send only on the public host socket after fields:true in its ready message. */
+static inline int rh_v1_fields_event(char out[RH_V1_EVENT_SIZE],const rh_field *f,size_t n){
+    char fields[RH_FIELDS_JSON];
+    if(!out||rh_fields_json(fields,f,n))return RH_INVALID;
+    int bytes=snprintf(out,RH_V1_EVENT_SIZE,"{\"event\":\"fields\",\"fields\":%s}",fields);
+    return bytes<0||bytes>=RH_V1_EVENT_SIZE?RH_INVALID:RH_OK;
+}
 enum rh_v1_op { RH_V1_CREATE, RH_V1_LIST, RH_V1_JOIN, RH_V1_BEAT, RH_V1_CLOSE, RH_V1_RELAY };
 typedef struct {
     char path[112],body[208];
