@@ -2,9 +2,22 @@
 
 Host 2–8 player rooms on a Windows PC and connect your own 3DS homebrew game using a C client. Players only need the compatible game build. The host can manage rooms from Windows or an Android phone.
 
-**[Download the v1.2.0 test release](https://github.com/ridder987-glitch/RelayHub/releases/tag/v1.2.0)** · [Setup guide](Guide.md) · [C SDK](SDK/START-HERE.md) · [Protocol](SDK/AI-HANDOFF.md)
+**[Download the v1.3.0 test release](https://github.com/ridder987-glitch/RelayHub/releases/tag/v1.3.0)** · [Setup guide](Guide.md) · [C SDK](SDK/START-HERE.md) · [Protocol](SDK/AI-HANDOFF.md)
 
-Choose **RelayHub-1.2.0-Windows-3DS.zip** under Assets for the installer and APK. GitHub’s automatically generated source archives contain the repository files.
+Choose **RelayHub-1.3.0-Windows-3DS.zip** under Assets for the installer and APK. GitHub’s automatically generated source archives contain the repository files.
+
+## v1.3.0 patch notes · Emergency controls on Windows and Android
+
+- Choose **Lockdown** to close hosted rooms, disconnect relay players and block new sessions. Approved phone administration stays available while the server is running. Use **Restore** on either device. Manual lockdown survives restarts.
+- **Low** records suspicious bursts while the existing request limits slow traffic. **Medium** adds a ten-minute multiplayer IP ban and a phone alert. **Critical** can trigger automatic lockdown when sustained multi-source rejections coincide with unusually heavy connection activity, a delayed server timer or severe rejection volume.
+- Open **Security → Attack protection** on Windows or **Server protection** on Android for incident history, totals by severity, the automatic lockdown switch and three sensitivity levels. Defaults are automatic lockdown on, normal sensitivity and manual restore. Optional recovery timers are 5, 15 or 30 minutes. A continuing multi-source flood can delay recovery.
+- On Android, enable **Suspected attack alerts** in **Alerts & widget** and start monitoring. Critical alerts can interrupt the cooldown for lower-severity events.
+
+**Upgrading from 1.2.0** — Wait for rooms to empty, exit RelayHub from the tray and run RelayHubSetup.exe under the same Windows account. Choose **Repair / update** and install RelayHub.apk over the previous public app. No game or SDK changes are required. [Protection guide](Guide.md#run-and-moderate-the-server)
+
+**Limits** — This detects suspicious activity reaching RelayHub. Shared addresses can cause false positives. Direct peer matches can continue after their listing closes. An attack that saturates the internet connection can also prevent phone access and alerts.
+
+**Testing** — Local checks passed for synthetic incident escalation, timer recovery, persistent lockdown, authenticated administration, room expiry and relay reconnection. All 29 automated public Android tests passed. This release has not been tested on a physical Android phone, on physical consoles or during a real DDoS attack.
 
 ## v1.2.0 patch notes · Reconnection and room details
 

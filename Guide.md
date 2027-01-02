@@ -130,6 +130,23 @@ Select a room in Windows or tap one in the Android app to see its details. Recon
 - Statistics, Uptime and Health show latency, activity, traffic, connection history and resource use. Direct matches that leave the server have no live relay ping.
 - Stopping hosting ends matches and pauses game traffic. With phone access enabled the running process can still accept remote start. Exiting from the tray or shutting down Windows requires local recovery.
 
+### Emergency lockdown and attack protection
+Choose Lockdown in the Windows or Android header and confirm. This closes rooms, disconnects relay players and blocks new sessions. A direct peer game can continue outside the server. The server remembers lockdown across restarts. Start cannot override it. Choose Restore from Windows or your approved phone and have players rejoin. Keep the process running and phone access enabled for remote administration.
+
+In Windows, open Security and choose Attack protection. On Android, choose Server protection. Use either screen to review the last 60 events, cumulative incident counts and settings. The counts track detected bursts, ban batches and critical incidents. They do not count unique people. Security shows individual active bans. A shared IP can affect multiple players.
+
+- Low records suspicious rejections, including repeated invalid credentials or rate-limit violations. Existing per-address request limits remain active.
+- Medium temporarily bans an offending address from multiplayer for ten minutes. An existing permanent ban stays in effect. Check active bans and remove an incorrect ban if needed.
+- Critical checks for sustained activity from multiple addresses over three consecutive ten-second windows. At least two windows must also show a high connection rate, a delayed server timer or severe rejection volume. A single address cannot trigger automatic lockdown.
+
+Automatic lockdown starts enabled with Normal sensitivity. Low sensitivity requires stronger evidence. High sensitivity reacts sooner and can increase false alarms. Disabling automatic lockdown keeps logging, temporary bans and alerts active.
+
+Recovery defaults to manual. Choose 5, 15 or 30 minutes to automatically reopen after an automatic lockdown. A continuing multi-address burst can postpone reopening by one minute at a time. Changing an active recovery timer restarts the countdown. Selecting manual recovery or disabling automatic lockdown cancels scheduled reopening. A manual lockdown always requires Restore.
+
+For phone notifications, open Alerts & widget, select Suspected attack alerts, allow Android notifications and start monitoring. Save alert choices if already monitoring. Repeated alerts are grouped. More severe events can still notify you during the cooldown. Keep the phone connected. Review history if monitoring was interrupted.
+
+These are signs of potentially abusive traffic, not proof of an attack. The server cannot stop an upstream bandwidth flood or guarantee phone access when the connection is congested. Contact your internet provider for help with a saturated connection.
+
 ### Per-game controls
 
 Open Game Manager in Windows or Manage games in the paired Android app. Select an entry or enter the exact game ID and numeric protocol version. Save to apply changes on the server. Use version 1 for legacy two-player rooms. The same ID and version share one set of limits across both protocols.
@@ -160,7 +177,7 @@ The SDK uses the public CA and pinned server key. The phone pairs with that key.
 - TLS error or RH_IO. Verify clocks, URL, CA path, RomFS packaging and pin. Re-export from the correct host after address or identity changes. Never bypass certificate checks.
 - Phone denied. Check Save login, username and Approved phones. A reinstalled app may require Allow next phone.
 - Port unavailable. Exit duplicate instances or pick a free port. Change the router and client settings too.
-- HTTP 403 means access was denied or a session ended. Rejoin if appropriate. HTTP 404 means unavailable or mismatched room details. HTTP 409 can indicate a full room or an admission limit. Check game rules and requested capacity. HTTP 429 means slow down and retry later. HTTP 503 means hosting is paused.
+- HTTP 403 means access was denied or a session ended. Rejoin if appropriate. HTTP 404 means unavailable or mismatched room details. HTTP 409 can indicate a full room or an admission limit. Check game rules and requested capacity. HTTP 429 means slow down and retry later. HTTP 503 can mean hosting is paused or locked. Check the dashboard before retrying.
 - Missing relayhub.pem. Export a configured ZIP through Game Manager. The distribution template contains no host identity.
 
 ## Release checks and limitations

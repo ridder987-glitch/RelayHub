@@ -6,7 +6,7 @@ using System.Text.Json;
 
 // The boot task and the interactive desktop run as the same Windows account.
 // Control never uses the multiplayer TCP listener.
-internal sealed record BootState(bool Live, long Uptime, Snapshot Stats, string Network, string? Error,PhonePanel? Phones=null);
+internal sealed record BootState(bool Live, long Uptime, Snapshot Stats, string Network, string? Error,PhonePanel? Phones=null,bool Lockdown=false);
 internal static class BootHost
 {
     static readonly string Name = "RelayHub-Boot-" + WindowsIdentity.GetCurrent().User!.Value;
@@ -115,21 +115,25 @@ internal static class BootHost
                     string? error = null;
                     try {
                         if (cmd == "start") await Start();
+                        else if(cmd is "lockdown" or "restore"){
+                            if(server==null)await Start(true);
+                            server!.SetLockdown(cmd=="lockdown");
+                        }
                         else if(cmd=="stop"){
-                            if(server?.PhoneEnabled==true)server.SetHosting(false);
+                            if(server?.PhoneEnabled==true||server?.Lockdown==true)server.SetHosting(false);
                             else await Stop();
                         }
                         else if(cmd?.StartsWith("phones ")==true){
                             controls.Phones.Local(cmd[7..]);
                             if(server==null && controls.Phones.Enabled)await Start(true);
-                            if(server?.Hosting==false&&!controls.Phones.Enabled)await Stop();
+                            if(server?.Hosting==false&&!server.Lockdown&&!controls.Phones.Enabled)await Stop();
                         }
                         else if (cmd?.StartsWith("kick ") == true && (Guid.TryParseExact(cmd[5..],"N",out _) || System.Text.RegularExpressions.Regex.IsMatch(cmd[5..],@"\A[a-f0-9]{12}\z")))
                             server?.Kick(cmd[5..]);
                         else if (cmd != "status") controls.Execute(cmd??"",server);
                     } catch (Exception ex) { error = ex.Message; }
                     var state = new BootState(server?.Hosting==true, server?.Uptime??0,
-                        server?.Inspect() ?? controls.Stopped(), watch?.Status ?? "", error,controls.Phones.Local("list"));
+                        server?.Inspect() ?? controls.Stopped(), watch?.Status ?? "", error,controls.Phones.Local("list"),server?.Lockdown==true);
                     await JsonSerializer.SerializeAsync(pipe, state, cancellationToken:limit.Token);
                     await pipe.WriteAsync(new byte[]{10},limit.Token);
                     await pipe.FlushAsync(limit.Token);

@@ -137,7 +137,7 @@ internal sealed partial class Dashboard
                 instance.NetworkStatus=()=>network?.Status??"";
                 if(!closeRequested)running?.Set();
             }
-            if(!settings.Enabled&&server?.Hosting==false){
+            if(!settings.Enabled&&server?.Hosting==false&&!server.Lockdown){
                 running?.Reset();network?.Dispose();network=null;
                 var old=server;server=null;await old.DisposeAsync();
             }

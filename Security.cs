@@ -143,6 +143,32 @@ internal sealed class Security : IDisposable
         }
     }
 
+    // Batch automatic bans so one sweep needs at most one atomic disk write.
+    internal string[] BanTemporary(IEnumerable<string> addresses)
+    {
+        lock (edits)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            var next = Bans().ToDictionary(b => b.Ip);
+            var added = new List<string>();
+            var until = utc().AddMinutes(10);
+            foreach (string address in addresses)
+            {
+                if (next.Count >= MaxAddresses) break;
+                string ip = Address(address);
+                if (next.ContainsKey(ip)) continue;
+                next.Add(ip, new BanEntry(ip, until));
+                added.Add(ip);
+            }
+            if (added.Count > 0)
+            {
+                Save(next);
+                lock (gate) foreach (var ip in added.Take(16)) Record(ip, "Automatic 10-minute multiplayer ban");
+            }
+            return added.ToArray();
+        }
+    }
+
     internal bool Unban(string ip)
     {
         ip = Address(ip);

@@ -69,6 +69,8 @@ internal sealed partial class RoomServer : IAsyncDisposable
         Port=port;External=external;Tls=external||localTls;
         ownsAdmin=controls==null;
         admin=controls??new Administration(external);
+        locked=HasLockdown(lockdownFile);
+        if(locked)admin.Protection.LoadMarker();
         history=new History(admin.DirectoryName);
     }
 
@@ -85,6 +87,10 @@ internal sealed partial class RoomServer : IAsyncDisposable
             k.Limits.MaxConcurrentUpgradedConnections=512;
             k.Listen(External?IPAddress.Any:IPAddress.Loopback,Port,endpoint=>{
                 if(!Tls)return;
+                endpoint.Use(next=>connection=>{
+                    ObserveConnection();
+                    return next(connection);
+                });
                 string file=Path.Combine(AppContext.BaseDirectory,"server.pem");
                 string selector=Hub.Selector;
                 if(!File.Exists(file) && File.Exists(selector)){
@@ -113,9 +119,10 @@ internal sealed partial class RoomServer : IAsyncDisposable
         app.UseWebSockets(new WebSocketOptions {KeepAliveInterval=TimeSpan.FromSeconds(20)});
         app.Run(Handle);
         await app.StartAsync();
-        if(!paused)SetHosting(true);
+        lock(gate)if(!paused&&!locked)SetHosting(true);
         sweep=new(_=>{
             lock(gate){
+                ProtectionTick();
                 Sweep();
                 long now=Now;
                 foreach(var room in rooms.Values)
@@ -251,9 +258,10 @@ internal sealed partial class RoomServer : IAsyncDisposable
             await PhoneRequest(c,ip,path);
             return;
         }
-        if(stopping){await Error(c,503,"hosting_stopped");return;}
+        if(stopping){if(locked)ObserveBlocked(ip);await Error(c,503,"hosting_stopped");return;}
         int denied=Policy.Check(ip,req.Method,path);
         if(denied!=0){
+            ReportAttackSignal(ip);
             if(path.StartsWith("/v1/rooms",StringComparison.Ordinal)||path.StartsWith("/v2/rooms",StringComparison.Ordinal))Health.Failure(denied==403?"Blocked address":"Rate limited");
             await Error(c,denied,denied==403?"forbidden":"busy");return;
         }
@@ -350,7 +358,7 @@ internal sealed partial class RoomServer : IAsyncDisposable
             }
             else {UpdateFields(room,req);room.Expires=Now+LeaseMs;}
         }
-        if(status==401||deniedToken)Policy.Report(ip,"Rejected host token");
+        if(status==401||deniedToken){ReportAttackSignal(ip);Policy.Report(ip,"Rejected host token");}
         if(status!=200)Health.Failure(status==409?"Room unavailable":status==403?"Blocked or paused":"Host access denied");
         await Reply(c,status,result);
     }
@@ -359,7 +367,7 @@ internal sealed partial class RoomServer : IAsyncDisposable
         try{
         sweep?.Dispose();
         lock(gate){
-            disposing=true;stopping=true;
+            disposing=true;stopping=true;FlushProtection();
             presences.Clear();RemoveGroups(null);
             foreach(var r in rooms.Values.ToArray())Remove(r,"Server stopped");
             foreach(var stream in watches.Values)stream.Writer.TryComplete();

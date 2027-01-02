@@ -23,6 +23,8 @@ internal sealed partial class Dashboard:Form
             var line=dash?.Line??C(0x253448);
             var fill=!Enabled?line:Primary?Mint:C(0x1B2A3E);
             var edge=Color.Transparent;
+            if(Enabled && dash!=null && this==dash.emergency)
+                fill=dash.IsLocked?C(0x12644F):C(0xAE2032);
             if(hover)fill=Mix(fill,White,.15f);
             Box(g,0,0,Width-1,Height-1,7*DeviceDpi/96f,fill,Focused?White:edge);
             var bounds=ClientRectangle;
@@ -31,6 +33,8 @@ internal sealed partial class Dashboard:Form
             TextRenderer.DrawText(g,Text,Font,bounds,ink,flags);
         }
     }
+    readonly ActionButton emergency=new(){Text="Lockdown",AccessibleName="Emergency lockdown"};
+    bool IsLocked=>background?remote?.Lockdown==true:server?.Lockdown==true;
     readonly ActionButton start=new(),test=new(){Primary=true},end=new(){Accent=Pink},
         prev=new(),next=new();
     readonly bool external;
@@ -92,6 +96,16 @@ internal sealed partial class Dashboard:Form
         end.Text="Close room";prev.Text="‹";next.Text="›";
         prev.AccessibleName="Previous page";next.AccessibleName="Next page";
         start.Click+=async (_,_)=>await ToggleAsync();
+        emergency.Click+=async (_,_)=>{
+            if(pending||testing||!emergency.Enabled)return;
+            bool restore=IsLocked;
+            var prompt=restore?"End lockdown and allow new multiplayer sessions? Disconnected players will need to rejoin.":
+                "Block new games and disconnect all relay players now? Phone administration stays available. Lockdown survives restarts until you restore hosting. Direct peer games may continue.";
+            if(MessageBox.Show(this,prompt,restore?"Restore hosting":"Emergency lockdown",MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            if(restore!=IsLocked||!emergency.Enabled)return;
+            await EmergencyAsync(!restore);
+        };
         test.Primary=!external;
         test.Click+=async (_,_)=>{
             if(!external){await RunCheck();return;}
@@ -110,7 +124,7 @@ internal sealed partial class Dashboard:Form
         };
         next.Click+=(_,_)=>{page++;selected=null;RefreshStatus();};
         prev.Click+=(_,_)=>{page--;selected=null;RefreshStatus();};
-        Controls.AddRange([start,test,end,prev,next]);
+        Controls.AddRange([start,test,emergency,end,prev,next]);
         PrepareManager();
         Resize+=(_,_)=>Arrange();
         DpiChanged+=(_,_)=>Arrange();
@@ -155,7 +169,7 @@ internal sealed partial class Dashboard:Form
             b.SetBounds(D(x),D(y+BannerHeight),D(w),D(h));b.Font=F(D(size),true);
         }
         Set(manager,W-280,H-56,246,33,14);
-        Set(start,W-155,19,125,39);Set(test,W-346,19,179,39);
+        Set(test,W-349,19,122,39);Set(start,W-219,19,78,39);Set(emergency,W-133,19,103,39);
         int edge=W-380;
         Set(end,edge-118,H-127,101,32);
         Set(prev,edge-195,H-127,31,32,21);
@@ -170,7 +184,7 @@ internal sealed partial class Dashboard:Form
         }
         if(server!=null)stats=server.Inspect();
         else if(admin!=null)stats=admin.Stopped();
-        tray?.SetStatus(IsRunning?$"Hosting   •   {stats.Rooms.Length} rooms   •   {stats.Admin?.Players.Length??0} players":"Hosting stopped");
+        tray?.SetStatus(IsLocked?"Emergency lockdown":IsRunning?$"Hosting   •   {stats.Rooms.Length} rooms   •   {stats.Admin?.Players.Length??0} players":"Hosting stopped");
         long time=(long)Elapsed.TotalMilliseconds;
         if(time<lastTime||stats.Bytes<lastBytes){lastTime=lastBytes=0;Array.Clear(speeds);}
         if(time-lastTime>=400){
@@ -179,17 +193,36 @@ internal sealed partial class Dashboard:Form
             lastTime=time;lastBytes=stats.Bytes;
         }
         UpdateViews();
-        start.Enabled=adminError==null&&!pending&&!testing&&(!background||connected);
-        test.Enabled=(external||server!=null)&&!pending&&!testing;
-        start.Text=pending?"Please wait":IsRunning?"Stop server":"Start server";
+        bool available=adminError==null&&!pending&&!testing&&(!background||connected);
+        start.Enabled=available&&!IsLocked;
+        emergency.Enabled=available&&(background||server!=null);
+        emergency.Text=IsLocked?"Restore":"Lockdown";
+        emergency.AccessibleName=IsLocked?"Restore hosting":"Emergency lockdown";
+        test.Enabled=(external||server!=null&&!IsLocked)&&!pending&&!testing;
+        start.Text=pending?"Wait":IsLocked?"Locked":IsRunning?"Stop":"Start";
         if(external&&!pending&&noteColor!=Pink&&Panel?.Enabled==true){
             note=IsRunning?"Hosting and phone access are active.":"Hosting paused. Phone access is available to start it again.";
         }
-        test.Text=external?"Server setup":testing?"Testing…":"Run two-player test";
+        test.Text=external?"Server setup":testing?"Testing…":"Test relay";
         Invalidate();
     }
-    internal async Task ToggleAsync(){
+    async Task EmergencyAsync(bool enable){
         if(pending||testing||adminError!=null)return;
+        pending=true;RefreshStatus();
+        try{
+            if(background)await Request(enable?"lockdown":"restore");
+            else{
+                if(server==null)throw new InvalidOperationException("Server unavailable.");
+                server.SetLockdown(enable);
+                lastBytes=lastTime=0;Array.Clear(speeds);
+                noteColor=Grey;
+                note=enable?"Emergency lockdown active.":"Hosting restored.";
+            }
+        }catch(Exception e){note=e.Message;noteColor=Pink;}
+        finally{pending=false;RefreshStatus();if(closeRequested)BeginInvoke(Close);}
+    }
+    internal async Task ToggleAsync(){
+        if(pending||testing||adminError!=null||IsLocked)return;
         pending=true;RefreshStatus();
         try{
             if(background){await Request(IsRunning?"stop":"start");return;}
@@ -283,8 +316,8 @@ internal sealed partial class Dashboard:Form
         Stroke(45,52,51,52,Background);Stroke(48,49,48,55,Background);
         Dot(60,51,1,Background);Dot(57,53,1,Background);
         Label("RelayHub",89,13,23,White,true);
-        Dot(96,58,4,live?Mint:Grey);
-        Label((live?"Listening":"Stopped")+"   /   "+(external?$"All interfaces   ·   HTTPS :{port}":$"Local only   ·   127.0.0.1:{port}"),105,46,14,Grey);
+        Dot(96,58,4,IsLocked?Pink:live?Mint:Grey);
+        Label((IsLocked?"Locked":live?"Listening":"Stopped")+"   /   "+(external?$"All interfaces   ·   HTTPS :{port}":$"Local only   ·   127.0.0.1:{port}"),105,46,14,Grey);
         if(external){
             Label(NetworkText==""?"Network checks paused":NetworkText,398,18,13,live?Blue:Grey,true,w-750);
             bool ok=certificate.StartsWith("TLS expires in ") &&
@@ -302,11 +335,16 @@ internal sealed partial class Dashboard:Form
         string[] labels=["Active rooms","Relaying rooms","Total joins","Data relayed"];
         string[] nums=[stats.Rooms.Length.ToString(),stats.Rooms.Count(r=>r.Status=="Relaying").ToString(),stats.Joins.ToString(),Volume(stats.Bytes)];
         bool networkStats=view==3&&!traffic;
+        bool protectionStats=view is 2 or 5 && stats.Admin?.Protection!=null;
         double? mean=null;
         if(networkStats&&Chosen is HistoryPeriod chosen){
             mean=Mean(chosen);
             labels=["Peak relay players","Average relay ping","Ping quality","Direct / relay"];
             nums=[PeakText(chosen),Latency(mean),Quality(mean).Name,chosen.PeakTracked?$"{chosen.Direct:N0}  /  {chosen.Relays:N0}":"—"];
+        }else if(protectionStats){
+            var p=stats.Admin!.Protection;
+            labels=["Low events","Medium events","Critical events","Auto-lockdown"];
+            nums=[$"{p.Low:N0}",$"{p.Medium:N0}",$"{p.Critical:N0}",p.Enabled?"On":"Off"];
         }else if(view==1){
             var active=Players.Where(p=>p.State=="Relaying").ToArray();
             mean=active.Average(p=>p.Ping);
@@ -318,8 +356,9 @@ internal sealed partial class Dashboard:Form
             Box(g,x,141,span-15,74,10,PanelBg,Line);
             Label(labels[i],x+15,146,13,Grey,true);
             Color color=(networkStats||view==1)&&i is 1 or 2?Quality(mean).Color:i==1?Mint:White;
+            if(protectionStats)color=i switch{0=>Blue,1=>C(0xFFCF85),2=>Pink,_=>nums[3]=="On"?Mint:Grey};
             Label(nums[i],x+14,169,nums[i].Length>12?20:27,color,true,span-39);
-            if(!networkStats&&i==3 && nums[i].Length<9){
+            if(!networkStats&&!protectionStats&&i==3 && nums[i].Length<9){
                 double high=Math.Max(1,speeds.Max());
                 using var trace=new Pen(Mint,1.6f);
                 for(int j=1;j<90;j++)g.DrawLine(trace,x+span-119+j,195-(int)(speeds[j-1]*35/high),x+span-118+j,195-(int)(speeds[j]*35/high));
@@ -339,8 +378,8 @@ internal sealed partial class Dashboard:Form
             using var arcs=new Pen(Blue,2.2f);
             for(int k=10;k<26;k+=7){g.DrawArc(arcs,cx-k,mid-30-k,k*2,k*2,-43,86);g.DrawArc(arcs,cx-k,mid-30-k,k*2,k*2,137,86);}
             Dot(cx,mid-30,4,Mint);
-            Label(live?"Waiting for a host":"Server offline",31,mid+2,17,White,true,edge-32,true);
-            Label(live?"A room will appear here when a player hosts.":"Start the server to accept rooms.",31,mid+29,14,Grey,false,edge-32,true);
+            Label(IsLocked?LockdownTitle:live?"Waiting for a host":"Server offline",31,mid+2,17,White,true,edge-32,true);
+            Label(IsLocked?LockdownDetail:live?"A room will appear here when a player hosts.":"Start the server to accept rooms.",31,mid+29,14,Grey,false,edge-32,true);
         }
         for(int i=0;i<rows.Length;i++){
             var r=rows[i];int y=309+i*41;

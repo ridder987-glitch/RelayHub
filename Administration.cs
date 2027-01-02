@@ -5,7 +5,10 @@ using Microsoft.AspNetCore.Http;
 
 internal sealed record PlayerView(string Id, string Room, string Role, string Ip, string State,
                                   int Seconds, double? Ping, long Bytes);
-internal sealed record AdminView(PlayerView[] Players, BanEntry[] Bans, string[] Alerts, HistoryView History);
+internal sealed record AdminView(PlayerView[] Players, BanEntry[] Bans, string[] Alerts, HistoryView History){
+    internal static readonly ProtectionView Defaults=new(true,"normal",0,false,0,0,0,0,[]);
+    public ProtectionView Protection {get;init;}=Defaults;
+}
 
 internal sealed class Administration : IDisposable
 {
@@ -13,6 +16,7 @@ internal sealed class Administration : IDisposable
     internal readonly string? DirectoryName;
     internal readonly GamePolicyStore Games;
     internal readonly Security Policy;
+    internal readonly AttackProtection Protection;
     internal readonly PhoneAccess Phones;
     internal readonly RelayHealth Health;
     HistoryView? previous;
@@ -23,11 +27,12 @@ internal sealed class Administration : IDisposable
         DirectoryName=ephemeral ? Directory.CreateTempSubdirectory("3ds-local-").FullName : directory;
         Games=new GamePolicyStore(DirectoryName);
         Policy=new Security(DirectoryName);
+        Protection=new AttackProtection(DirectoryName);
         Phones=new PhoneAccess(DirectoryName);
         Health=new RelayHealth(DirectoryName);
     }
     internal AdminView Read(PlayerView[] players,History? history)
-        => new(players,Policy.Bans(),Policy.Events(),history?.Inspect() ?? (previous??=History.Read(DirectoryName)));
+        => new(players,Policy.Bans(),Policy.Events(),history?.Inspect() ?? (previous??=History.Read(DirectoryName))){Protection=Protection.Read()};
     internal void Invalidate()=>previous=null;
     internal Snapshot Stopped(){
         var today=DateOnly.FromDateTime(DateTime.Now);
@@ -37,6 +42,10 @@ internal sealed class Administration : IDisposable
     internal void Execute(string command, RoomServer? server)
     {
         string[] fields=command.Split(' ');
+        if(fields[0]=="protection"){
+            if(server==null)Protection.Configure(fields);else server.ConfigureProtection(fields);
+            return;
+        }
         if(fields[0]=="game"){Games.Execute(fields);return;}
         if(fields.Length==2 && fields[0]=="player" && Guid.TryParseExact(fields[1],"N",out _)){
             if(server==null || !server.KickPlayer(fields[1]))throw new InvalidOperationException("Player has already left.");

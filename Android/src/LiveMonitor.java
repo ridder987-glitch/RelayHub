@@ -8,9 +8,11 @@ import org.json.JSONObject;
 
 /** An explicitly enabled, read-only stream, independent of the admin login. */
 public final class LiveMonitor extends Service {
-    static final String STATUS="monitor", PLAYERS="players", HEALTH="health";
+    static final String STATUS="monitor", PLAYERS="players", HEALTH="health", ATTACK="attack";
     private static final String STOP="stop";
-    private static final int ONGOING=41, EVENTS=42, AVAILABILITY=43;
+    private static final int ONGOING=41, EVENTS=42, AVAILABILITY=43, SECURITY=44;
+    private long nextAttackAlert;
+    private int lastSeverity;
     static volatile boolean running;
     private final Handler main=new Handler(Looper.getMainLooper());
     private AdminClient client;
@@ -58,12 +60,13 @@ public final class LiveMonitor extends Service {
         manager.createNotificationChannel(new NotificationChannel(STATUS,"Live monitoring",NotificationManager.IMPORTANCE_LOW));
         manager.createNotificationChannel(new NotificationChannel(PLAYERS,"Player connections",NotificationManager.IMPORTANCE_DEFAULT));
         manager.createNotificationChannel(new NotificationChannel(HEALTH,"Server availability",NotificationManager.IMPORTANCE_HIGH));
+        manager.createNotificationChannel(new NotificationChannel(ATTACK,"Suspected attacks",NotificationManager.IMPORTANCE_HIGH));
     }
     private Notification notification(String channel,String title,String detail){
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder n=new Notification.Builder(this,channel).setSmallIcon(R.drawable.notify)
-            .setColor(0xFF39CEB0).setContentTitle(title).setContentText(detail).setContentIntent(open)
+            .setColor(ATTACK.equals(channel)?0xffdb384c:0xFF39CEB0).setContentTitle(title).setContentText(detail).setContentIntent(open)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setStyle(new Notification.BigTextStyle().bigText(detail));
         if(STATUS.equals(channel)){
             PendingIntent end=PendingIntent.getService(this,1,new Intent(this,LiveMonitor.class)
@@ -187,11 +190,31 @@ public final class LiveMonitor extends Service {
             if(closing)return;
             boolean live=event.optBoolean("live");
             int players=event.optInt("players"),rooms=event.optInt("rooms"),count=event.optInt("count");
-            if(current)status(live?"online":"paused",rooms,players,at,live?"Server online":"Hosting paused",
-                rooms+(rooms==1?" room":" rooms")+"  ·  "+players+" relaying");
-            if(recovered)health("Server reachable again",live?"Hosting is online.":"Hosting is paused.");
+            boolean locked=event.optBoolean("lockdown");
+            if(current)status(locked?"lockdown":live?"online":"paused",rooms,players,at,
+                locked?"Lockdown active":live?"Server online":"Hosting paused",
+                locked?"Multiplayer blocked. Phone access is available.":rooms+(rooms==1?" room":" rooms")+"  ·  "+players+" relaying");
+            if(recovered)health("Server reachable again",locked?"Lockdown is active.":live?"Hosting is online.":"Hosting is paused.");
+            else if(current&&"lockdown".equals(kind))health("Lockdown active","Hosting is blocked. Phone access remains available.");
             else if(current&&"paused".equals(kind))health("Hosting paused","Players can’t join. The server is reachable.");
             else if(current&&"started".equals(kind))health("Hosting started","Players can join again.");
+            int severity="critical".equals(kind)?(locked?4:3):"tempban".equals(kind)?2:"attack".equals(kind)?1:0;
+            if(severity>0){
+                // Live events only. Escalations, including an actual lockdown, bypass the cooldown.
+                long now=SystemClock.elapsedRealtime();
+                if(current && (count>0 || severity>1) && (now>=nextAttackAlert || severity>lastSeverity)
+                        && prefs(this).getBoolean(ATTACK,true)){
+                    lastSeverity=severity;
+                    nextAttackAlert=now+60000L;
+                    String title=severity==4?"Critical activity · Lockdown active":
+                        severity==3?"Critical server activity":severity==2?"Temporary ban applied":"Possible server attack";
+                    String detail=severity==2?"Medium risk. A source was blocked for 10 minutes.":
+                        severity>=3?"Critical activity detected.":count+" suspicious events in a burst.";
+                    post(SECURITY,ATTACK,title,detail+" Review the security log."+
+                        (locked?" Lockdown is active.":" Use Lockdown if needed."));
+                }
+                return;
+            }
             if(!prefs(this).getBoolean(PLAYERS,true)||count<=0)return;
             if("joined".equals(kind))arrivals+=count;
             else if("left".equals(kind))departures+=count;

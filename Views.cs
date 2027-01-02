@@ -26,7 +26,7 @@ internal sealed partial class Dashboard
         3=>Periods.ElementAtOrDefault(index)?.Start.ToString("yyyy-MM-dd"),6=>Devices.ElementAtOrDefault(index)?.Id,_=>null};
     HistoryPeriod? Chosen=>Periods.FirstOrDefault(row=>row.Start.ToString("yyyy-MM-dd")==selected)??Periods.ElementAtOrDefault(page*Rows);
     PlayerView? CurrentPlayer=>Players.FirstOrDefault(p=>p.Id==selected);
-    string Footer=>noteColor==Pink||testing?note:History.Warning??(view switch{
+    string Footer=>noteColor==Pink||testing?note:IsLocked?LockdownTitle+". "+LockdownDetail:History.Warning??(view switch{
         1=>"Relay ping to server    ·    Good below 75 ms    ·    Fair from 75 to under 150 ms    ·    High at 150 ms or more",
         2=>"An IP ban affects everyone sharing the address. Temporary bans expire automatically.",
         3=>traffic?"Local calendar periods. Weeks begin Monday. Joins include guest reservations.":
@@ -53,11 +53,18 @@ internal sealed partial class Dashboard
 #if DEBUG
     internal async Task CheckControls(){
         if(external||admin==null)throw new InvalidOperationException("Local tests only");
+        await EmergencyAsync(true);
+        await ToggleAsync();
+        if(!IsLocked||IsRunning||start.Enabled||!emergency.Enabled||emergency.Text!="Restore")throw new Exception("Lockdown UI failed");
+        await EmergencyAsync(false);
+        if(IsLocked||!IsRunning||!start.Enabled||!emergency.Enabled||emergency.Text!="Lockdown")throw new Exception("Restore UI failed");
+        Console.WriteLine("PASS desktop lockdown and restore, blocked ordinary Start");
         await Moderate("ban 192.0.2.45 15");
         await Moderate("ban 192.0.2.80 0");
         if(Bans.Length!=2||Alerts.Length<2)throw new Exception("Missing ban controls");
         selected=Bans[0].Ip;RefreshStatus();
         if(!lift.Enabled||!lift.Visible)throw new Exception("Unban button disabled");
+        CheckProtection();
         WindowState=FormWindowState.Minimized;
         await Task.Delay(200);
         if(Visible)throw new Exception("Tray minimization failed");
@@ -73,6 +80,7 @@ internal sealed partial class Dashboard
         metricSwitch.Click+=(_,_)=>{traffic=!traffic;RefreshStatus();};
         foreach(var b in tabs)b.Click+=(_,_)=>SwitchView(Routes[Array.IndexOf(tabs,b)]);
         foreach(var b in periods)b.Click+=(_,_)=>SwitchView(3,Array.IndexOf(periods,b));
+        protect.Click+=(_,_)=>ShowProtection();
         logs.Click+=(_,_)=>SwitchView(view==5?2:5);
         kick.Click+=async(_,_)=>{
             var p=CurrentPlayer;if(p==null)return;
@@ -92,7 +100,7 @@ internal sealed partial class Dashboard
             string? command=BanDialog(ip);
             if(command!=null)await Moderate(command);
         };
-        Controls.AddRange([..tabs,..periods,kick,ban,lift,logs,metricSwitch]);
+        Controls.AddRange([..tabs,..periods,kick,ban,lift,logs,protect,metricSwitch]);
     }
     async Task Moderate(string command){
         if(pending||testing||closing)return;
@@ -143,6 +151,7 @@ internal sealed partial class Dashboard
         for(int i=0;i<tabs.Length;i++)set(tabs[i],30+i*step,90,step-10,37,14);
         LayoutHealth(set);
         for(int i=0;i<periods.Length;i++)set(periods[i],edge-276+i*87,240,80,32,13);
+        set(protect,edge-290,240,151,32,13);
         set(logs,edge-128,240,111,32,13);
         set(metricSwitch,edge-258,H-127,158,32,13);
         set(phoneList,edge-204,240,184,32,13);
@@ -175,6 +184,7 @@ internal sealed partial class Dashboard
         for(int i=0;i<periods.Length;i++){
             periods[i].Visible=view==3;periods[i].Primary=i==period;periods[i].Invalidate();
         }
+        protect.Visible=view is 2 or 5;protect.Enabled=allowed&&stats.Admin?.Protection!=null;
         logs.Visible=view is 2 or 5;logs.Text=view==5?"Back to bans":"View log";
         end.Text=view==0&&stats.Rooms.Any(r=>r.Id==selected&&r.Status=="Direct")?"Unlist room":"Close room";
         end.Visible=view==0;kick.Visible=view==1;lift.Visible=view==2;ban.Visible=view is 1 or 2;

@@ -6,14 +6,14 @@ internal sealed partial class RoomServer
 {
     // One private, read-only stream per enrolled device. No tokens, IPs,
     // names, codes or player identifiers are included in its events.
-    private sealed record WatchEvent(string epoch,long id,string kind,int count,bool live,int rooms,int players);
+    private sealed record WatchEvent(string epoch,long id,string kind,int count,bool live,int rooms,int players,bool lockdown);
     private readonly string epoch=Guid.NewGuid().ToString("N");
     private long sequence;
     private readonly Dictionary<string,Channel<WatchEvent>> watches=new();
     private readonly Queue<(long at,WatchEvent item)> recent=new();
 
     // Shared with the room lock. Network writes always happen outside it.
-    private WatchEvent CurrentWatch(string kind,int count=0)=>new(epoch,sequence,kind,count,Hosting,rooms.Count+groups.Count,online);
+    private WatchEvent CurrentWatch(string kind,int count=0)=>new(epoch,sequence,kind,count,Hosting,rooms.Count+groups.Count,online,Lockdown);
     private void PublishWatch(string kind,int count=0){
         if(!Tls)return;
         ++sequence;

@@ -45,6 +45,8 @@ public final class MainActivity extends AdminViews {
     private JSONObject stats, admin, history;
     private JSONArray rooms, players, bans, rows;
     private LinearLayout summary;
+    private TextView emergency,protectionButton;
+    private View connectionIcon;
     private TextView live, time, count, latency, peak, quality, network, toggle, details;
     private AlertDialog popup, passwordDialog;
     private TextView speed;
@@ -230,7 +232,8 @@ public final class MainActivity extends AdminViews {
                 diagnosticsButton = gamesButton = null;
                 graph = null;
                 live = time = count = latency = peak = quality = network = toggle = details = null;
-                status = address = notice = retry = null;
+                status = address = notice = retry = emergency = protectionButton = null;
+                connectionIcon = null;
                 java.util.Arrays.fill(tabs,null);
                 java.util.Arrays.fill(symbols,null);
                 activityLog = securityLog = false;
@@ -376,9 +379,12 @@ public final class MainActivity extends AdminViews {
         add(box,note("Live updates use a background connection and may increase battery use. Monitoring continues after sign-out without admin access."),10);
         CheckBox players=check(box,"Player connections and departures",p.getBoolean(LiveMonitor.PLAYERS,true));
         CheckBox health=check(box,"Outages, recovery and hosting changes",p.getBoolean(LiveMonitor.HEALTH,true));
+        CheckBox attacks=check(box,"Suspected attack alerts",p.getBoolean(LiveMonitor.ATTACK,true));
+        add(box,note("Get warnings for suspicious bursts, temporary bans and critical activity. Set automatic lockdown in Server protection."),3);
         add(box,action(running?"Save alert choices":"Start monitoring",MINT,()->{
             p.edit().putBoolean(LiveMonitor.PLAYERS,players.isChecked())
-                .putBoolean(LiveMonitor.HEALTH,health.isChecked()).apply();
+                .putBoolean(LiveMonitor.HEALTH,health.isChecked())
+                .putBoolean(LiveMonitor.ATTACK,attacks.isChecked()).apply();
             popup.dismiss();
             if(running){toast("Alert choices saved");return;}
             if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
@@ -428,12 +434,21 @@ public final class MainActivity extends AdminViews {
         shell = column();
         stage.addView(shell);
         LinearLayout header = add(shell,row(),0);
-        pad(header,14,7);
-        header.addView(new Symbol(4,MINT),dp(32),dp(32));
-        LinearLayout title = stretch(header,column(),10);
+        pad(header,12,7);
+        connectionIcon=new Symbol(4,MINT);
+        header.addView(connectionIcon,dp(32),dp(32));
+        LinearLayout title = stretch(header,column(),6);
         status = add(title,line("",17,WHITE),0);
         host = add(title,line("",13,GREY),3);
+        status.setAutoSizeTextTypeUniformWithConfiguration(11,17,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        host.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        emergency=add(header,action("Lockdown",PINK,this::emergencyAction),0);
+        emergency.setMinWidth(dp(94));
+        pad(emergency,10,8);
+        emergency.setFilterTouchesWhenObscured(true);
+        ((LinearLayout.LayoutParams)emergency.getLayoutParams()).setMarginEnd(dp(7));
         address = add(header,action("Log out",BLUE,() -> session.logout(false)),0);
+        pad(address,9,8);
         noticeBar = add(shell,row(),0);
         noticeBar.setBackgroundColor(BUTTON);
         pad(noticeBar,12,4);
@@ -548,6 +563,7 @@ public final class MainActivity extends AdminViews {
         diagnosticsButton = add(card,action("Diagnostics",BLUE,this::openDiagnostics),12);
         gamesButton = add(card,action("Manage games",BLUE,this::manageGames),8);
         details = add(card,action("Server details",BLUE,this::serverDetails),8);
+        protectionButton=add(card,action("Server protection",BLUE,this::protection),8);
         add(card,action("Alerts & widget",BLUE,this::monitorSettings),8);
     }
 
@@ -570,10 +586,24 @@ public final class MainActivity extends AdminViews {
         rows = logPage() ? (tab == ROOMS ? array(stats,"events") : array(admin,"alerts")) :
             tab == ROOMS ? rooms : tab == PLAYERS ? players :
             tab == BANS ? bans : array(history,SERIES[period]);
-        boolean ok = session.current(), running = ready && session.state.optBoolean("live");
+        boolean supported=ready && session.state.opt("lockdown") instanceof Boolean;
+        boolean locked=supported && session.state.optBoolean("lockdown");
+        boolean ok = session.current(), running = ready && !locked && session.state.optBoolean("live");
+        connectionIcon.setVisibility(supported ? View.GONE : View.VISIBLE);
+        emergency.setVisibility(supported ? View.VISIBLE : View.GONE);
+        emergency.setText(locked ? "Restore" : "Lockdown");
+        emergency.setContentDescription(locked ? "Restore multiplayer hosting" : "Emergency lockdown");
+        if(locked)tint(emergency,MINT);
+        else {
+            emergency.setBackground(surface(0xffb32638,12,0));
+            emergency.setTextColor(WHITE);
+        }
+        enable(emergency,supported && ok);
+        protectionButton.setVisibility(supported && Protection.version(session.state)!=null?View.VISIBLE:View.GONE);
+        enable(protectionButton,ok);
         status.setText(session.updating ? "Updating…" : !session.problem.isEmpty() ? "Disconnected" :
-            !ok ? "Connecting…" : running ? "Server online" : "Server stopped");
-        status.setTextColor(ok ? running ? MINT : GOLD : GREY);
+            !ok ? "Connecting…" : locked ? "Locked down" : running ? "Server online" : "Server stopped");
+        status.setTextColor(ok ? locked ? PINK : running ? MINT : GOLD : GREY);
         host.setText(session.host);
         enable(address,true);
         noticeBar.setVisibility(session.problem.isEmpty() ? View.GONE : View.VISIBLE);
@@ -599,9 +629,9 @@ public final class MainActivity extends AdminViews {
         }
         double ping = samples == 0 ? -1 : total/samples;
         JSONObject today = array(history,"daily").optJSONObject(0);
-        live.setText(!ready ? "Server overview" : running ? "Hosting" : "Hosting paused");
-        live.setTextColor(running && ok ? MINT : WHITE);
-        time.setText(ready ? "Uptime  " + duration(session.state.optLong("uptime")/1000)
+        live.setText(!ready ? "Server overview" : locked ? "Lockdown active" : running ? "Hosting" : "Hosting paused");
+        live.setTextColor(locked ? PINK : running && ok ? MINT : WHITE);
+        time.setText(locked ? (ok ? lockSummary() : "Last known state. Refresh to verify.") : ready ? "Uptime  " + duration(session.state.optLong("uptime")/1000)
             + "   ·   " + size(stats.optLong("bytes")) : "Waiting for status…");
         count.setText(ready ? String.valueOf(playing) : "—");
         peak.setText(peakOf(today));
@@ -616,8 +646,9 @@ public final class MainActivity extends AdminViews {
         network.setVisibility(network.length() > 0 ? View.VISIBLE : View.GONE);
         toggle.setText(running ? "Stop server" : "Start server");
         tint(toggle,running ? PINK : MINT);
-        if(summaryPanel!=null && running){toggle.setBackground(surface(0xffab2635,12,0));toggle.setTextColor(WHITE);}
-        enable(toggle,ok);
+        if(summaryPanel!=null && running && !supported){toggle.setBackground(surface(0xffab2635,12,0));toggle.setTextColor(WHITE);}
+        toggle.setVisibility(locked ? View.GONE : View.VISIBLE);
+        enable(toggle,ok && !locked);
         enable(details,ready);
         gamesButton.setVisibility(stats.optJSONArray("gamePolicies")==null?View.GONE:View.VISIBLE);
         enable(gamesButton,ok);
@@ -696,6 +727,8 @@ public final class MainActivity extends AdminViews {
             stretch(options,action(a,logPage() ? BLUE : MINT,() -> { if (logPage()) switchLog(); }),0);
             stretch(options,action(b,logPage() ? MINT : BLUE,() -> { if (!logPage()) switchLog(); }),6);
         }
+        if(tab==BANS && lockControlReady() && Protection.version(session.state)!=null)
+            add(wrap,action("Server protection",BLUE,this::protection),10);
         if (tab == STATS) {
             LinearLayout controls = null;
             int paneWidth = available() - (wide ? rail.getLayoutParams().width : 0);
@@ -1300,14 +1333,156 @@ public final class MainActivity extends AdminViews {
         });
     }
 
+    private static String localTime(long when){
+        return java.time.Instant.ofEpochMilli(when).atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("MMM d, HH:mm:ss"));
+    }
+
+    private String lockSummary(){
+        JSONObject settings=Protection.read(session.state);
+        if(settings!=null && settings.optBoolean("automatic")){
+            long until=settings.optLong("recoverAt");
+            return until>0 ? "Automatic lockdown · Recovery scheduled for "+localTime(until) :
+                "Automatic lockdown · Restore hosting manually.";
+        }
+        return "Multiplayer blocked until you restore hosting.";
+    }
+
+    private void protection(){
+        JSONObject p=Protection.read(session.state);
+        if(!lockControlReady() || Protection.command(p)==null){ session.poll(); return; }
+        LinearLayout box=dialog("Server protection");
+        boolean on=p.optBoolean("enabled");
+        add(box,label("Automatic lockdown "+(on?"on":"off"),16,on?MINT:GOLD,true),12);
+        if(session.state.optBoolean("lockdown"))add(box,label(lockSummary(),14,PINK,true),6);
+        int mins=p.optInt("recovery");
+        add(box,note("Sensitivity · "+p.optString("sensitivity")+
+            "\nRecovery · "+(mins==0?"manual":mins+" min")),6);
+        add(box,action("Protection settings",BLUE,this::editProtection),12);
+        add(box,label("Incidents",17,WHITE,true),18);
+        LinearLayout totals=add(box,row(),8);
+        String[] levels={"Low","Medium","Critical"};
+        int[] colors={BLUE,GOLD,PINK};
+        for(int i=0;i<levels.length;i++){
+            LinearLayout col=stretch(totals,column(),i==0?0:6);
+            add(col,note(levels[i]),0);
+            add(col,label(String.valueOf(p.optLong(levels[i].toLowerCase(Locale.ROOT))),18,colors[i],true),4);
+        }
+        add(box,label("Recent activity",17,WHITE,true),18);
+        add(box,note("Snapshot · "+localTime(System.currentTimeMillis())+" on this phone"),4);
+        add(box,action("Refresh activity",BLUE,this::protection),8);
+        JSONArray history=array(p,"history");
+        if(history.length()==0)add(box,note("No recent incidents."),12);
+        for(int i=0;i<history.length();i++){
+            JSONObject item=history.optJSONObject(i);
+            if(item==null)continue;
+            String level=item.optString("level","Event");
+            int index=java.util.Arrays.asList(levels).indexOf(level);
+            LinearLayout card=add(box,column(),10);
+            card.setBackground(surface(BUTTON,12,0));
+            pad(card,12,10);
+            add(card,label(level,15,index<0?MINT:colors[index],true),0);
+            add(card,note(localTime(item.optLong("at"))),3);
+            add(card,label(item.optString("message"),14,WHITE,false),7);
+            if(item.optInt("count")>0||item.optInt("sources")>0)
+                add(card,note("Events · "+item.optInt("count")+"    Sources · "+item.optInt("sources")),6);
+        }
+        show(box,"Done");
+    }
+
+    private java.util.function.IntSupplier choices(LinearLayout box,String[] labels,int initial){
+        int[] selected={initial};
+        TextView[] buttons=new TextView[labels.length];
+        Runnable paint=()->{
+            for(int i=0;i<buttons.length;i++){
+                buttons[i].setSelected(i==selected[0]);
+                tint(buttons[i],i==selected[0]?MINT:BLUE);
+            }
+        };
+        LinearLayout options=null;
+        for(int i=0;i<labels.length;i++){
+            if(i==0 || labels.length==4 && i==2)options=add(box,row(),6);
+            final int index=i;
+            buttons[i]=stretch(options,action(labels[i],BLUE,()->{selected[0]=index;paint.run();}),
+                options.getChildCount()==0?0:5);
+            pad(buttons[i],2,7);
+        }
+        paint.run();
+        return ()->selected[0];
+    }
+
+    private void editProtection(){
+        JSONObject p=Protection.read(session.state);
+        final String version=Protection.version(session.state),target=session.host;
+        if(!lockControlReady() || version==null){ toast("Refresh and reopen server protection.");session.poll();return; }
+        LinearLayout box=dialog("Protection settings");
+        CheckBox active=check(box,"Automatic lockdown",p.optBoolean("enabled"));
+        add(box,note("Critical activity can close rooms and disconnect relay players. Temporary 10-minute bans still apply when this is off."),5);
+        add(box,label("Sensitivity",16,WHITE,true),14);
+        java.util.function.IntSupplier sensitivity=choices(box,new String[]{"Low","Normal","High"},
+            java.util.Arrays.asList(Protection.SENSITIVITY).indexOf(p.optString("sensitivity")));
+        add(box,note("High responds to smaller bursts of suspicious activity."),6);
+        add(box,label("Recovery",16,WHITE,true),14);
+        java.util.function.IntSupplier timer=choices(box,new String[]{"Manual","5 min","15 min","30 min"},
+            java.util.Arrays.binarySearch(Protection.RECOVERY,p.optInt("recovery")));
+        add(box,note("Only automatic lockdowns can reopen on a timer. Manual keeps hosting blocked until you restore it."),7);
+        if(p.optBoolean("automatic"))
+            add(box,label("Changing the timer restarts it now. Turning off automatic lockdown keeps hosting locked until you restore it.",14,GOLD,true),10);
+        TextView save=add(box,action("Save protection",MINT,()->{
+            popup.dismiss();
+            if(!lockControlReady() || !TextUtils.equals(target,session.host) ||
+                    !version.equals(Protection.version(session.state))){
+                toast("Server status changed. Reopen protection and check the settings.");
+                session.poll();return;
+            }
+            String cmd=Protection.command(active.isChecked(),Protection.SENSITIVITY[sensitivity.getAsInt()],
+                Protection.RECOVERY[timer.getAsInt()]);
+            if(cmd.equals(Protection.command(p))){ protection();return; }
+            session.command(cmd,"Protection settings saved.");
+        }),16);
+        save.setFilterTouchesWhenObscured(true);
+        show(box);
+    }
+
+    private boolean lockControlReady(){
+        return session.authenticated && session.current() && session.state.opt("lockdown") instanceof Boolean;
+    }
+
+    private void emergencyAction(){
+        if (!lockControlReady()) { session.poll(); return; }
+        final boolean restore=session.state.optBoolean("lockdown");
+        final String target=session.host;
+        LinearLayout box=dialog(restore ? "Restore hosting?" : "Emergency lockdown");
+        add(box,label(target,15,BLUE,true),10);
+        add(box,note(restore ?
+            "Allow new rooms and players again. Closed sessions will stay closed." :
+            "Close all rooms, disconnect relay players and block new games. Direct peer games already in progress can continue."),12);
+        if(!restore)add(box,label("Phone access stays on. Lockdown survives PC restarts until you restore hosting.",15,WHITE,true),14);
+        TextView commit=add(box,action(restore ? "Restore hosting" : "Lock down now",restore ? MINT : PINK,()->{
+            popup.dismiss();
+            if(!lockControlReady() || !TextUtils.equals(target,session.host) || session.state.optBoolean("lockdown")!=restore){
+                toast("Status changed. Refresh and try again.");
+                session.poll();
+                return;
+            }
+            session.command(restore ? "restore" : "lockdown",restore ? "Hosting restored." : "Lockdown active. Phone access remains on.");
+        }),20);
+        commit.setFilterTouchesWhenObscured(true);
+        if(!restore){
+            commit.setBackground(surface(0xffb32638,12,0));
+            commit.setTextColor(WHITE);
+        }
+        show(box);
+    }
+
     private void toggleHosting() {
-        if (!session.current()) { session.poll(); return; }
+        if (!session.current() || session.state.optBoolean("lockdown")) { session.poll(); return; }
         boolean stop = session.state.optBoolean("live");
         confirm(stop ? "Stop server?" : "Start server?",stop ?
             "All open rooms will close and active relay players will disconnect. Direct games already in progress can continue." :
             "The server will accept game listings and relay connections.",
             stop ? "Stop server" : "Start server",stop ? PINK : MINT,() -> {
-                if (session.state == null || session.state.optBoolean("live") != stop) {
+                if (!session.current() || session.state.optBoolean("lockdown") || session.state.optBoolean("live") != stop) {
                     Toast.makeText(this,"Hosting status has changed.",Toast.LENGTH_SHORT).show();
                     return;
                 }

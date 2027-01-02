@@ -14,7 +14,9 @@ internal sealed partial class RoomServer
     internal void SetHosting(bool enable){
         lock(gate){
             if(disposing)throw new InvalidOperationException("Server is closing.");
+            if(enable&&locked)throw new InvalidOperationException("Restore hosting explicitly to end lockdown.");
             if(enable==!stopping)return;
+            if(!locked)ResetDetection();
             if(enable){
                 history=new History(admin.DirectoryName);
                 history.Start();
@@ -28,7 +30,7 @@ internal sealed partial class RoomServer
                 foreach(var room in rooms.Values.ToArray())Remove(room,"Hosting paused");
                 history.Dispose();admin.Invalidate();
                 bytes=packets=joins=online=0;events.Clear();
-                PublishWatch("paused");
+                PublishWatch(locked?"lockdown":"paused");
             }
         }
     }
@@ -49,7 +51,7 @@ internal sealed partial class RoomServer
         }
         var cert=c.Connection.ClientCertificate;
         if(cert==null||!admin.Phones.Accept(cert)){
-            admin.Policy.Report(ip,"Phone certificate rejected");
+            ReportAttackSignal(ip);admin.Policy.Report(ip,"Phone certificate rejected");
             await Error(c,403,"device_denied");return;
         }
         string key=PhoneAccess.Key(cert),auth=c.Request.Headers.Authorization.ToString();
@@ -62,14 +64,14 @@ internal sealed partial class RoomServer
             string command="status";
             if(post&&(login||path=="/admin/command"||path=="/admin/settings")){
                 if(!c.Request.HasJsonContentType()){await Error(c,415,"json_required");return;}
-                if(!admin.Phones.WithinBudget()){await Error(c,429,"busy");return;}
+                if(!admin.Phones.WithinBudget()){ReportAttackSignal(ip);await Error(c,429,"busy");return;}
                 using var deadline=CancellationTokenSource.CreateLinkedTokenSource(c.RequestAborted);
                 deadline.CancelAfter(5000);
                 var body=await c.Request.ReadFromJsonAsync<PhoneInput>(Input,deadline.Token);
                 if(path=="/admin/settings"){
                     var verified=admin.Phones.Login(ip,key,body?.Password,null,auth);
                     if(verified.Status!=200){
-                        admin.Policy.Report(ip,"Phone settings denied");await Error(c,verified.Status,"denied");return;
+                        ReportAttackSignal(ip);admin.Policy.Report(ip,"Phone settings denied");await Error(c,verified.Status,"denied");return;
                     }
                     if(!admin.Phones.UpdateFromPhone(key,auth,body?.Command??"",body?.Replacement)){
                         await Error(c,403,"denied");return;
@@ -80,7 +82,7 @@ internal sealed partial class RoomServer
                 if(login){
                     var result=admin.Phones.Login(ip,key,body?.Password,body?.Name,username:body?.Username);
                     if(result.Status!=200){
-                        admin.Policy.Report(ip,result.Status==429?"Phone login throttled":"Phone login rejected");
+                        ReportAttackSignal(ip);admin.Policy.Report(ip,result.Status==429?"Phone login throttled":"Phone login rejected");
                         await Error(c,result.Status,"login_failed");return;
                     }
                     admin.Policy.Report(ip,"Phone login");
@@ -90,7 +92,8 @@ internal sealed partial class RoomServer
             }else if(c.Request.Method!="GET"||path!="/admin/status"){await Error(c,404,"not_found");return;}
             if(!admin.Phones.Authorized(key,auth)){await Error(c,401,"login_required");return;}
             if(command!="status"){
-                if(command=="start"||command=="stop")SetHosting(command=="start");
+                if(command=="lockdown"||command=="restore")SetLockdown(command=="lockdown");
+                else if(command=="start"||command=="stop")SetHosting(command=="start");
                 else if(command.StartsWith("kick ")&&(Guid.TryParseExact(command[5..],"N",out _)||System.Text.RegularExpressions.Regex.IsMatch(command[5..],@"\A[a-f0-9]{12}\z")))Kick(command[5..]);
                 else admin.Execute(command,this);
                 admin.Policy.Report(ip,"Phone action "+command.Split(' ')[0]);
@@ -99,9 +102,11 @@ internal sealed partial class RoomServer
             var settings=admin.Phones.Local("list");
             var phoneSettings=new{username=settings.Username,allowNew=settings.AllowNew,devices=settings.Devices.Select(
                 d=>new{id=d.Id,name=d.Name,added=d.Added,own=d.Key==key})};
-            await Reply(c,200,new{live=Hosting,uptime=Uptime,stats=Inspect(),network=NetworkStatus?.Invoke()??"",
+            object reply;
+            lock(gate)reply=new{live=Hosting,lockdown=Lockdown,uptime=Uptime,stats=Inspect(),network=NetworkStatus?.Invoke()??"",
                 serverVersion=typeof(Program).Assembly.GetName().Version?.ToString(3),
-                certificate=certificateText,bootEnabled=bootStatus.Value,phoneCount=admin.Phones.Count,phoneSettings});
+                certificate=certificateText,bootEnabled=bootStatus.Value,phoneCount=admin.Phones.Count,phoneSettings};
+            await Reply(c,200,reply);
         }catch(Exception ex) when(ex is JsonException or ArgumentException or InvalidOperationException or IOException
                                     or UnauthorizedAccessException or OperationCanceledException){
             if(!c.Response.HasStarted&&!c.RequestAborted.IsCancellationRequested)await Error(c,400,"request_failed");

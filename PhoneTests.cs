@@ -5,7 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Net.Http.Headers;
 using System.Net.WebSockets;
-internal static class PhoneTests
+internal static partial class PhoneTests
 {
     private const string WatchPath="admin/watch";
     private sealed record Cursor(string Epoch,long Id);
@@ -27,7 +27,7 @@ internal static class PhoneTests
                 return new(res,new StreamReader(await res.Content.ReadAsStreamAsync()),after);
             }catch{res.Dispose();throw;}
         }
-        public async Task<Cursor> Expect(string kind,int count=0,int rooms=0,int players=0,bool live=true){
+        public async Task<Cursor> Expect(string kind,int count=0,int rooms=0,int players=0,bool live=true,bool lockdown=false){
             using var deadline=new CancellationTokenSource(5000);
             string line=await input.ReadLineAsync(deadline.Token)??throw new Exception($"Watch ended before {kind}.");
             using var doc=JsonDocument.Parse(line);
@@ -35,7 +35,7 @@ internal static class PhoneTests
             string? epoch=item.GetProperty("epoch").GetString();
             long id=item.GetProperty("id").GetInt64();
             // Reject extra fields such as room identifiers, credentials, names and IP addresses.
-            if(item.EnumerateObject().Count()!=7||!Guid.TryParseExact(epoch,"N",out _)||id<0||
+            if(item.EnumerateObject().Count()!=8||item.GetProperty("lockdown").GetBoolean()!=lockdown||!Guid.TryParseExact(epoch,"N",out _)||id<0||
                     item.GetProperty("kind").GetString()!=kind||item.GetProperty("count").GetInt32()!=count||
                     item.GetProperty("rooms").GetInt32()!=rooms||item.GetProperty("players").GetInt32()!=players||
                     item.GetProperty("live").GetBoolean()!=live)
@@ -51,7 +51,7 @@ internal static class PhoneTests
         public void Dispose(){input.Dispose();response.Dispose();}
     }
 
-    private static async Task Ready(ClientWebSocket peer,CancellationToken ct){
+    private static async Task Ready(ClientWebSocket peer,CancellationToken ct,bool resume=false){
         byte[] frame=new byte[64];
         int length=0;
         ValueWebSocketReceiveResult part;
@@ -61,6 +61,12 @@ internal static class PhoneTests
             if(part.MessageType!=WebSocketMessageType.Text||length>=frame.Length)
                 throw new Exception("Unexpected relay ready frame.");
         }while(!part.EndOfMessage);
+        if(resume){
+            using var ready=JsonDocument.Parse(frame.AsMemory(0,length));
+            if(ready.RootElement.GetProperty("event").GetString()!="ready"||!ready.RootElement.GetProperty("resume").GetBoolean())
+                throw new Exception("Relay recovery was not negotiated.");
+            return;
+        }
         if(!frame.AsSpan(0,length).SequenceEqual("{\"event\":\"ready\"}"u8))
             throw new Exception("Relay was not ready.");
     }
@@ -108,11 +114,11 @@ internal static class PhoneTests
         await using var server=new RoomServer(41719,localTls:true,controls:admin);
         await server.StartAsync(true);
         string thumb=File.ReadAllText(Hub.Selector).Trim();
-        HttpClient Client(X509Certificate2? device=null){
+        HttpClient Client(X509Certificate2? device=null,int port=41719){
             var handler=new HttpClientHandler{UseProxy=false,AllowAutoRedirect=false,
                 ServerCertificateCustomValidationCallback=(_,cert,_,_)=>cert?.Thumbprint==thumb};
             if(device!=null)handler.ClientCertificates.Add(device);
-            return new HttpClient(handler){BaseAddress=new Uri("https://127.0.0.1:41719/"),Timeout=TimeSpan.FromSeconds(8)};
+            return new HttpClient(handler){BaseAddress=new Uri($"https://127.0.0.1:{port}/"),Timeout=TimeSpan.FromSeconds(8)};
         }
         using var first=Phone();using var other=Phone();
         using var pc=Client();using var one=Client(first);using var two=Client(other);
@@ -227,6 +233,7 @@ internal static class PhoneTests
         if(!new PhoneAccess(directory).CanMonitor(PhoneAccess.Key(first)))throw new Exception("Monitoring consent did not persist.");
         await Call(reader,"admin/status",401);
         await Call(reader,"admin/command",401,new{command="start"});
+        await LockdownChecks(directory,thumb,first,Client,Login);
         var rule=new GamePolicy("check",2,4,3,9,false,true,false);
         await Call(reader,"admin/command",401,new{command=rule.Command()});
         await Call(one,"admin/command",400,new{command="game set check 2 9 0 0 1 1 1"});

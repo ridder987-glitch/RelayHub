@@ -32,7 +32,7 @@ public final class StatusWidget extends AppWidgetProvider {
     /** timestampMs is the time of the check in Unix milliseconds, never the time of a redraw. */
     public static synchronized void update(Context c, String status, int rooms, int players, long timestampMs) {
         SharedPreferences data = cache(c);
-        if (!"online".equals(status) && !"paused".equals(status) && !"offline".equals(status)) {
+        if (!"online".equals(status) && !"paused".equals(status) && !"lockdown".equals(status) && !"offline".equals(status)) {
             // A logout or unrecognized response cannot leave a previous account's data visible.
             data.edit().clear().apply();
         } else {
@@ -118,12 +118,13 @@ public final class StatusWidget extends AppWidgetProvider {
             boolean unknown = stamp <= 0 || "unknown".equals(code);
             boolean stale = !unknown && (age < 0 || age >= MAX_AGE);
             remaining = unknown || stale ? 0 : MAX_AGE-age;
-            boolean counts = remaining > 0 && ("online".equals(code) || "paused".equals(code));
+            boolean counts = remaining > 0 && ("online".equals(code) || "paused".equals(code) || "lockdown".equals(code));
             rooms = counts ? Integer.toString(data.getInt("rooms",0)) : "—";
             players = counts ? Integer.toString(data.getInt("players",0)) : "—";
             if (unknown) { state = "No data"; accent = 0xffa9bdd2; }
             else if (stale) { state = "Stale"; accent = 0xffffcb70; }
             else if ("online".equals(code)) { state = "Online"; accent = 0xff5ee8c5; }
+            else if ("lockdown".equals(code)) { state = "Locked"; accent = 0xffffa1a9; }
             else if ("paused".equals(code)) { state = "Paused"; accent = 0xffffcb70; }
             else { state = "Offline"; accent = 0xfff8a7ad; }
             time = unknown ? "" : new SimpleDateFormat("MMM d, HH:mm",Locale.getDefault()).format(new Date(stamp));

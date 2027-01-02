@@ -136,6 +136,7 @@ internal sealed partial class RoomServer {
         (int status,object result) reply;
         lock(gate)reply=HandleGroup(c,ip,op,id,input,raw,fields);
         if(reply.status>=400){
+            if(reply.status is 403 or 429)ReportAttackSignal(ip);
             Health.Failure(reply.status switch{403=>"Invalid session or blocked address",404=>"Room unavailable",409=>"Room full",429=>"Rate or room limit",_=>"Relay request failed"});
         }
         if(reply.result is byte[] bytesOut){

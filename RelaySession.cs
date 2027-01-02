@@ -79,7 +79,7 @@ internal sealed partial class RoomServer
             }
         }
         if(leg==null||room==null){
-            if(error!=409){Health.Failure("Relay access denied");Policy.Report(ip,"Relay access denied");}
+            if(error!=409){ReportAttackSignal(ip);Health.Failure("Relay access denied");Policy.Report(ip,"Relay access denied");}
             await Error(c,error,"relay_denied");return;
         }
         var relay=room.Relay;
@@ -168,10 +168,10 @@ internal sealed partial class RoomServer
                     else msg=await socket.ReceiveAsync(buf.AsMemory(len),ct);
                     if(msg.MessageType==WebSocketMessageType.Close){Closed();return;}
                     len+=msg.Count;
-                    if(len>max){reason="Oversized relay frame";retry=false;Policy.Report(ip,reason);return;}
+                    if(len>max){reason="Oversized relay frame";retry=false;ReportAttackSignal(ip);Policy.Report(ip,reason);return;}
                     long now=Now;
                     if(now-window>=1000){window=now;count=0;}
-                    if(++count>180){reason="Relay flood limit";retry=false;Policy.Report(ip,reason);return;}
+                    if(++count>180){reason="Relay flood limit";retry=false;ReportAttackSignal(ip);Policy.Report(ip,reason);return;}
                 }while(!msg.EndOfMessage);
                 Task write;
                 lock(gate){
@@ -180,7 +180,7 @@ internal sealed partial class RoomServer
                         if(relay.Negotiated&&ConsumeFields(room,buf.AsMemory(0,len),host&&room.Code==null))continue;
                         reason="Invalid relay frame";retry=false;Policy.Report(ip,reason);return;
                     }
-                    if(len<1){reason="Short relay frame";retry=false;Policy.Report(ip,reason);return;}
+                    if(len<1){reason="Short relay frame";retry=false;ReportAttackSignal(ip);Policy.Report(ip,reason);return;}
                     player.LastData=Now;
                     Health.Received(len);
                     reason="Relay I/O error";

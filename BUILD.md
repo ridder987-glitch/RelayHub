@@ -1,7 +1,8 @@
-# Building RelayHub 1.2.0
+# Building RelayHub 1.3.0
 
 Use Windows x64, PowerShell 7.2+, the .NET 10 SDK and a JDK with java and javac on PATH (tested with JDK 25). Run the following from the repository root. Network access is required to restore dependencies.
 
+    node guide.cjs
     dotnet build Multiplayer.csproj
     dotnet publish Multiplayer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o dist/server
     pwsh -NoProfile -File Android/build.ps1
@@ -23,6 +24,10 @@ Copy the SDK into the debug output and run the hub check first to prepare an iso
     dotnet bin/Debug/net10.0-windows/RelayHub.dll --relay-check --expiry
     dotnet bin/Debug/net10.0-windows/RelayHub.dll --admin-check
     dotnet bin/Debug/net10.0-windows/RelayHub.dll --phone-check
+    dotnet bin/Debug/net10.0-windows/RelayHub.dll --protection-check
+    dotnet bin/Debug/net10.0-windows/RelayHub.dll --ui-check --manager-check
+
+The protection suite uses synthetic rejection events and a test clock. The phone suite uses local TLS and simulated devices. Neither requires generating traffic against a live server.
 
 For Node.js integration tests run the following from the repository root. The script starts a fresh local server on each of six consecutive ports to isolate rate limits. The last test waits for real leases to expire.
 

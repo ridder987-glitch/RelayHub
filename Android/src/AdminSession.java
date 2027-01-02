@@ -123,7 +123,7 @@ final class AdminSession {
                 JSONObject player=players.optJSONObject(i);
                 if(player!=null&&"Relaying".equals(player.optString("state")))active++;
             }
-            StatusWidget.update(app,result.optBoolean("live")?"online":"paused",rooms==null?0:rooms.length(),active,System.currentTimeMillis());
+            StatusWidget.update(app,result.optBoolean("lockdown")?"lockdown":result.optBoolean("live")?"online":"paused",rooms==null?0:rooms.length(),active,System.currentTimeMillis());
         }
         state = result;
         received = SystemClock.elapsedRealtime();
@@ -204,7 +204,20 @@ final class AdminSession {
             poll();
             return;
         }
-        change(() -> client.command(command), success);
+        change(() -> {
+            JSONObject response=client.command(command);
+            if (command.startsWith("protection ") && !command.equals(Protection.command(Protection.read(response)))) {
+                throw new java.io.IOException("Couldn’t confirm protection settings. Refresh to verify.");
+            }
+            if ("lockdown".equals(command) || "restore".equals(command)) {
+                boolean locked="lockdown".equals(command);
+                if (!Boolean.valueOf(locked).equals(response.opt("lockdown")) ||
+                    !Boolean.valueOf(!locked).equals(response.opt("live"))) {
+                    throw new java.io.IOException("Couldn’t confirm hosting status. Refresh to verify.");
+                }
+            }
+            return response;
+        }, success);
     }
 
     void settings(String action, String password, String replacement, String success) {
